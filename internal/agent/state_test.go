@@ -21,6 +21,11 @@ func TestStateTransitions(t *testing.T) {
 		{"idle to done invalid", agent.StateIdle, agent.EventCompleted, agent.StateIdle, true},
 		{"done to running invalid", agent.StateDone, agent.EventStarted, agent.StateDone, true},
 		{"error to running invalid", agent.StateError, agent.EventStarted, agent.StateError, true},
+		{"running to waiting_input", agent.StateRunning, agent.EventTurnComplete, agent.StateWaitingInput, false},
+		{"waiting_input to running", agent.StateWaitingInput, agent.EventInputSent, agent.StateRunning, false},
+		{"waiting_input to done", agent.StateWaitingInput, agent.EventCompleted, agent.StateDone, false},
+		{"waiting_input to error", agent.StateWaitingInput, agent.EventErrored, agent.StateError, false},
+		{"waiting_input started invalid", agent.StateWaitingInput, agent.EventStarted, agent.StateWaitingInput, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
