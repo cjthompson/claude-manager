@@ -1,0 +1,58 @@
+package daemon
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"syscall"
+
+	"github.com/cjthompson/claude-manager/internal/agent"
+	"github.com/cjthompson/claude-manager/internal/events"
+	"github.com/cjthompson/claude-manager/internal/transport"
+)
+
+type Daemon struct {
+	config Config
+	bus    *events.Bus
+	mgr    *agent.Manager
+	server *transport.UnixServer
+}
+
+func New(cfg Config) *Daemon {
+	bus := events.NewBus()
+	return &Daemon{config: cfg, bus: bus, mgr: agent.NewManager(bus)}
+}
+
+func (d *Daemon) Run(ctx context.Context) error {
+	dir := filepath.Dir(d.config.SocketPath)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return fmt.Errorf("create state dir: %w", err)
+	}
+	if err := d.writePIDFile(); err != nil {
+		return fmt.Errorf("pid file: %w", err)
+	}
+	defer d.removePIDFile()
+	srv, err := transport.NewUnixServer(d.config.SocketPath, d.bus, d.mgr)
+	if err != nil {
+		return fmt.Errorf("unix server: %w", err)
+	}
+	d.server = srv
+	defer srv.Close()
+	slog.Info("daemon started", "socket", d.config.SocketPath, "pid", os.Getpid())
+	ctx, cancel := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
+	defer cancel()
+	srv.Serve(ctx)
+	slog.Info("daemon shutting down")
+	d.bus.Publish(events.Event{Type: events.DaemonEventDaemonShuttingDown, Reason: "signal"})
+	return nil
+}
+
+func (d *Daemon) writePIDFile() error {
+	return os.WriteFile(d.config.PIDFile, []byte(strconv.Itoa(os.Getpid())), 0600)
+}
+
+func (d *Daemon) removePIDFile() { os.Remove(d.config.PIDFile) }
