@@ -12,6 +12,10 @@ type Config struct {
 	ClaudeExecutable    string
 	MaxConcurrentAgents int
 	OutputBufferLines   int
+	WSEnabled           bool
+	WSListen            string
+	WSAuthMode          string
+	WSAuthToken         string
 }
 
 func DefaultConfig() Config {
@@ -24,5 +28,8 @@ func DefaultConfig() Config {
 		ClaudeExecutable:    "claude",
 		MaxConcurrentAgents: 5,
 		OutputBufferLines:   200,
+		WSEnabled:           false,
+		WSListen:            "127.0.0.1:7483",
+		WSAuthMode:          "bearer",
 	}
 }
