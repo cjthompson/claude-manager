@@ -145,3 +145,20 @@ func TestProcessWriteStdin(t *testing.T) {
 		t.Errorf("expected 'echoed', got %q", collected[0].Result)
 	}
 }
+
+func TestProcessSendMessage(t *testing.T) {
+	proc, err := agent.NewProcess(agent.ProcessConfig{Command: "cat"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	eventCh := make(chan events.RawStreamEvent, 10)
+	errCh := make(chan error, 1)
+	go func() { errCh <- proc.Run(ctx, eventCh); close(eventCh) }()
+	if err := proc.SendMessage("sess-123", "hello world"); err != nil {
+		t.Fatalf("SendMessage: %v", err)
+	}
+	proc.CloseStdin()
+	<-errCh
+}

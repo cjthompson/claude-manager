@@ -3,12 +3,15 @@ package agent
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
 	"os/exec"
 	"strings"
 	"sync"
+	"syscall"
+	"time"
 
 	"github.com/cjthompson/claude-manager/internal/events"
 )
@@ -64,6 +67,12 @@ func (p *Process) Run(ctx context.Context, eventCh chan<- events.RawStreamEvent)
 		return fmt.Errorf("stderr pipe: %w", err)
 	}
 
+	p.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	p.cmd.Cancel = func() error {
+		return syscall.Kill(-p.cmd.Process.Pid, syscall.SIGTERM)
+	}
+	p.cmd.WaitDelay = 5 * time.Second
+
 	if err := p.cmd.Start(); err != nil {
 		return fmt.Errorf("start: %w", err)
 	}
@@ -111,6 +120,43 @@ func (p *Process) CloseStdin() {
 	if p.stdin != nil {
 		p.stdin.Close()
 	}
+}
+
+// stream-json message types for sending input to a running Claude session.
+type streamJSONMessage struct {
+	Type            string        `json:"type"`
+	SessionID       string        `json:"session_id"`
+	Message         streamUserMsg `json:"message"`
+	ParentToolUseID *string       `json:"parent_tool_use_id"`
+}
+
+type streamUserMsg struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+// SendMessage sends a user message to the running subprocess via stdin,
+// formatted as stream-json.
+func (p *Process) SendMessage(sessionID, text string) error {
+	msg := streamJSONMessage{
+		Type:      "user",
+		SessionID: sessionID,
+		Message:   streamUserMsg{Role: "user", Content: text},
+	}
+	data, err := json.Marshal(msg)
+	if err != nil {
+		return fmt.Errorf("marshal message: %w", err)
+	}
+	data = append(data, '\n')
+	return p.WriteStdin(data)
+}
+
+// SignalGroup sends a signal to the entire process group.
+func (p *Process) SignalGroup(sig syscall.Signal) error {
+	if p.cmd == nil || p.cmd.Process == nil {
+		return nil
+	}
+	return syscall.Kill(-p.cmd.Process.Pid, sig)
 }
 
 // Stderr returns all captured stderr output as a single string.
