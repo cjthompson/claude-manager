@@ -38,7 +38,7 @@ func New(cfg Config) *Daemon {
 		rulesList = rules.DefaultRules
 	}
 	engine := rules.NewEngine(rulesList)
-	return &Daemon{config: cfg, bus: bus, mgr: agent.NewManager(bus, sessions, engine)}
+	return &Daemon{config: cfg, bus: bus, mgr: agent.NewManagerWithConfigDir(bus, sessions, engine, dir)}
 }
 
 func (d *Daemon) Run(ctx context.Context) error {

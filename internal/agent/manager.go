@@ -4,8 +4,11 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -53,16 +56,22 @@ type agentEntry struct {
 
 // Manager wires Process + StateMachine + Bus to manage agent lifecycles.
 type Manager struct {
-	mu       sync.RWMutex
-	agents   map[string]*agentEntry
-	bus      *events.Bus
-	sessions *SessionStore
-	rules    *rules.Engine
+	mu        sync.RWMutex
+	agents    map[string]*agentEntry
+	bus       *events.Bus
+	sessions  *SessionStore
+	rules     *rules.Engine
+	configDir string
 }
 
 // NewManager creates a new Manager backed by the given event bus.
 func NewManager(bus *events.Bus, sessions *SessionStore, rulesEngine *rules.Engine) *Manager {
 	return &Manager{agents: make(map[string]*agentEntry), bus: bus, sessions: sessions, rules: rulesEngine}
+}
+
+// NewManagerWithConfigDir creates a new Manager with an explicit config directory for persisting layout.
+func NewManagerWithConfigDir(bus *events.Bus, sessions *SessionStore, rulesEngine *rules.Engine, configDir string) *Manager {
+	return &Manager{agents: make(map[string]*agentEntry), bus: bus, sessions: sessions, rules: rulesEngine, configDir: configDir}
 }
 
 // Spawn creates and starts a new agent. Returns the agent ID.
@@ -467,6 +476,52 @@ drain:
 			e.process.SignalGroup(syscall.SIGKILL)
 		}
 	}
+}
+
+// SaveLayout atomically writes the given JSON layout data to configDir/layout.json.
+func (m *Manager) SaveLayout(data json.RawMessage) error {
+	if m.configDir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return fmt.Errorf("get home dir: %w", err)
+		}
+		m.configDir = filepath.Join(home, ".claude-manager")
+	}
+	if err := os.MkdirAll(m.configDir, 0700); err != nil {
+		return fmt.Errorf("create config dir: %w", err)
+	}
+	layoutPath := filepath.Join(m.configDir, "layout.json")
+	tmpPath := layoutPath + ".tmp"
+	if err := os.WriteFile(tmpPath, data, 0600); err != nil {
+		return fmt.Errorf("write layout tmp file: %w", err)
+	}
+	if err := os.Rename(tmpPath, layoutPath); err != nil {
+		return fmt.Errorf("rename layout file: %w", err)
+	}
+	slog.Info("layout saved", "path", layoutPath, "bytes", len(data))
+	return nil
+}
+
+// LoadLayout reads the layout from configDir/layout.json.
+// Returns nil, nil if the file does not exist.
+func (m *Manager) LoadLayout() (json.RawMessage, error) {
+	if m.configDir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, fmt.Errorf("get home dir: %w", err)
+		}
+		m.configDir = filepath.Join(home, ".claude-manager")
+	}
+	layoutPath := filepath.Join(m.configDir, "layout.json")
+	data, err := os.ReadFile(layoutPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("read layout file: %w", err)
+	}
+	slog.Info("layout loaded", "path", layoutPath, "bytes", len(data))
+	return json.RawMessage(data), nil
 }
 
 // generateID returns a unique agent ID in the form "agent-<8-hex-chars>".

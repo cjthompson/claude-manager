@@ -18,6 +18,8 @@ type AgentManager interface {
 	CloseAgent(id string) error
 	HandlePermissionRequest(sessionID string, req events.PermissionRequest) events.PermissionDecision
 	RespondPermission(agentID, decision string) error
+	SaveLayout(data json.RawMessage) error
+	LoadLayout() (json.RawMessage, error)
 }
 
 // HandleCommand processes a command and writes the response.
@@ -80,6 +82,19 @@ func HandleCommand(ctx context.Context, mgr AgentManager, cmd Command, writeLine
 			return
 		}
 		writeLine(Response{Type: RespPong, ID: cmd.ID})
+	case CmdSaveLayout:
+		if err := mgr.SaveLayout(cmd.Layout); err != nil {
+			writeLine(Response{Type: RespError, ID: cmd.ID, Error: err.Error(), Code: "save_layout_failed"})
+			return
+		}
+		writeLine(Response{Type: RespLayoutResult, ID: cmd.ID})
+	case CmdLoadLayout:
+		data, err := mgr.LoadLayout()
+		if err != nil {
+			writeLine(Response{Type: RespError, ID: cmd.ID, Error: err.Error(), Code: "load_layout_failed"})
+			return
+		}
+		writeLine(Response{Type: RespLayoutResult, ID: cmd.ID, Layout: data})
 	default:
 		writeLine(Response{Type: RespError, ID: cmd.ID, Error: fmt.Sprintf("unknown command: %s", cmd.Type)})
 	}
