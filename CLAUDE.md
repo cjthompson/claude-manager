@@ -69,3 +69,10 @@
 - Same JSON protocol as Unix socket
 - Auth: bearer token via `Authorization: Bearer <token>` header or `?token=<token>` query param
 - Non-loopback binding requires auth (daemon refuses to start without it)
+
+## Telegram Bot (Phase 5)
+- Run: `clauded-bot -token <TELEGRAM_BOT_TOKEN> -daemon ws://127.0.0.1:7483/ws -daemon-token <secret>`
+- Or set TELEGRAM_BOT_TOKEN env var
+- Commands: /spawn, /list, /input, /kill, /close, /stats, /help
+- Restrict access: `-users 12345,67890` (Telegram user IDs)
+- Permission prompts sent as inline keyboard buttons (Accept/Deny)
