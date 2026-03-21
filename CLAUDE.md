@@ -22,8 +22,11 @@
 - One-shot agents (Phase 1): `claude -p "<prompt>" --output-format stream-json --verbose --max-turns 1 --permission-mode acceptEdits`
 - Send prompts via stdin as NDJSON: `{"type":"user","session_id":"","message":{"role":"user","content":"..."},"parent_tool_use_id":null}`
 - Do NOT combine `-p` with `--input-format stream-json` (causes hang — stdin never closes)
-- Phase 1-2: use `--permission-mode acceptEdits` to skip permission prompts
-- Phase 3: permission interception via PermissionRequest hooks in `~/.claude/settings.json` (not `--permission-prompt-tool`)
+- Phase 1-2: used `--permission-mode acceptEdits` (no longer default in Phase 3)
+- Phase 3: PermissionRequest hook via `clauded-hook` binary
+  - Hook registered in `~/.claude/settings.json` under `hooks.PermissionRequest`
+  - Rules configured in `~/.claude-manager/rules.json` (JSON array of rules)
+  - Default rules: auto-accept Read/Glob/Grep/LS, auto-deny `rm -rf /*`, prompt for Bash/Write/Edit
 - Use `--allowedTools` for static tool permissions
 - Use `--resume <session-id>` to resume sessions
 - Use `--continue` to continue the latest session
@@ -52,3 +55,9 @@
 
 ## Config Path
 - All daemon state stored in `~/.claude-manager/` (socket, PID file, sessions.json)
+
+## Permission Rules
+- Rules stored in `~/.claude-manager/rules.json`
+- Format: `[{"action": "accept|deny|prompt", "tools": ["ToolName"], "pattern": "glob"}]`
+- Rules evaluated in order, first match wins, default: prompt user
+- Pattern matches `command` for Bash, `file_path` for Write/Edit/Read
