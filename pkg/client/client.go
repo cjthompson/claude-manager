@@ -52,7 +52,8 @@ func (c *Client) readLoop() {
 		}
 		switch transport.ResponseType(typeStr) {
 		case transport.RespPong, transport.RespListResult, transport.RespSpawnResult,
-			transport.RespSyncResult, transport.RespStatsResult, transport.RespError:
+			transport.RespSyncResult, transport.RespStatsResult, transport.RespPermissionDecision,
+			transport.RespError:
 			var resp transport.Response
 			json.Unmarshal(line, &resp)
 			select {
@@ -155,6 +156,15 @@ func (c *Client) Resume(sessionID, workDir string) (string, error) {
 		return "", err
 	}
 	return resp.AgentID, nil
+}
+
+func (c *Client) RespondPermission(agentID, decision string) error {
+	id := c.newID()
+	if err := c.send(transport.Command{Type: transport.CmdPermissionResponse, ID: id, AgentID: agentID, Decision: decision}); err != nil {
+		return err
+	}
+	_, err := c.waitResponse(id)
+	return err
 }
 
 func (c *Client) Close() error { return c.conn.Close() }
