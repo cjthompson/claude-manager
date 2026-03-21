@@ -15,6 +15,7 @@ import (
 	"github.com/cjthompson/claude-manager/internal/events"
 	"github.com/cjthompson/claude-manager/internal/rules"
 	"github.com/cjthompson/claude-manager/internal/transport"
+	"github.com/cjthompson/claude-manager/web"
 )
 
 type Daemon struct {
@@ -56,6 +57,15 @@ func (d *Daemon) Run(ctx context.Context) error {
 	d.server = srv
 	defer srv.Close()
 	slog.Info("daemon started", "socket", d.config.SocketPath, "pid", os.Getpid())
+	if d.config.WSEnabled {
+		ws, err := transport.NewWebSocketServer(d.config.WSListen, d.config.WSAuthMode, d.config.WSAuthToken, d.bus, d.mgr, web.FS)
+		if err != nil {
+			return fmt.Errorf("websocket server: %w", err)
+		}
+		go ws.Serve(ctx)
+		defer ws.Close()
+		slog.Info("websocket server started", "listen", d.config.WSListen, "auth", d.config.WSAuthMode)
+	}
 	ctx, cancel := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 	srv.Serve(ctx)
