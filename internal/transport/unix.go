@@ -10,7 +10,6 @@ import (
 	"os"
 	"sync"
 
-	"github.com/cjthompson/claude-manager/internal/agent"
 	"github.com/cjthompson/claude-manager/internal/events"
 )
 
@@ -18,10 +17,10 @@ type UnixServer struct {
 	sockPath string
 	listener net.Listener
 	bus      *events.Bus
-	mgr      *agent.Manager
+	mgr      AgentManager
 }
 
-func NewUnixServer(sockPath string, bus *events.Bus, mgr *agent.Manager) (*UnixServer, error) {
+func NewUnixServer(sockPath string, bus *events.Bus, mgr AgentManager) (*UnixServer, error) {
 	os.Remove(sockPath)
 	ln, err := net.Listen("unix", sockPath)
 	if err != nil {
@@ -105,65 +104,5 @@ func (s *UnixServer) handleConn(ctx context.Context, conn net.Conn) {
 }
 
 func (s *UnixServer) handleCommand(ctx context.Context, cmd Command, writeLine func(any) error) {
-	switch cmd.Type {
-	case CmdPing:
-		writeLine(Response{Type: RespPong, ID: cmd.ID})
-	case CmdList:
-		agents := s.mgr.List()
-		agentsJSON, _ := json.Marshal(agents)
-		writeLine(Response{Type: RespListResult, ID: cmd.ID, Agents: agentsJSON})
-	case CmdSpawn:
-		id, err := s.mgr.Spawn(ctx, agent.SpawnOptions{Prompt: cmd.Prompt, WorkDir: cmd.WorkDir})
-		if err != nil {
-			writeLine(Response{Type: RespError, ID: cmd.ID, Error: err.Error(), Code: "spawn_failed"})
-			return
-		}
-		writeLine(Response{Type: RespSpawnResult, ID: cmd.ID, AgentID: id})
-	case CmdInput:
-		if err := s.mgr.SendInput(cmd.AgentID, cmd.Text); err != nil {
-			writeLine(Response{Type: RespError, ID: cmd.ID, Error: err.Error()})
-			return
-		}
-		writeLine(Response{Type: RespPong, ID: cmd.ID})
-	case CmdClose:
-		if err := s.mgr.CloseAgent(cmd.AgentID); err != nil {
-			writeLine(Response{Type: RespError, ID: cmd.ID, Error: err.Error()})
-			return
-		}
-		writeLine(Response{Type: RespPong, ID: cmd.ID})
-	case CmdResume:
-		id, err := s.mgr.Spawn(ctx, agent.SpawnOptions{
-			Prompt:  "",
-			Command: "claude",
-			Args:    []string{"--resume", cmd.SessionID, "--output-format", "stream-json", "--input-format", "stream-json", "--verbose"},
-			WorkDir: cmd.WorkDir,
-		})
-		if err != nil {
-			writeLine(Response{Type: RespError, ID: cmd.ID, Error: err.Error(), Code: "resume_failed"})
-			return
-		}
-		writeLine(Response{Type: RespSpawnResult, ID: cmd.ID, AgentID: id})
-	case CmdKill:
-		if err := s.mgr.Kill(cmd.AgentID); err != nil {
-			writeLine(Response{Type: RespError, ID: cmd.ID, Error: err.Error()})
-			return
-		}
-		writeLine(Response{Type: RespPong, ID: cmd.ID})
-	case CmdPermissionRequest:
-		decision := s.mgr.HandlePermissionRequest(cmd.SessionID, events.PermissionRequest{
-			ToolName:  cmd.ToolName,
-			ToolInput: cmd.ToolInputRaw,
-			SessionID: cmd.SessionID,
-			CWD:       cmd.WorkDir,
-		})
-		writeLine(Response{Type: RespPermissionDecision, ID: cmd.ID, Decision: decision.Behavior})
-	case CmdPermissionResponse:
-		if err := s.mgr.RespondPermission(cmd.AgentID, cmd.Decision); err != nil {
-			writeLine(Response{Type: RespError, ID: cmd.ID, Error: err.Error()})
-			return
-		}
-		writeLine(Response{Type: RespPong, ID: cmd.ID})
-	default:
-		writeLine(Response{Type: RespError, ID: cmd.ID, Error: fmt.Sprintf("unknown command: %s", cmd.Type)})
-	}
+	HandleCommand(ctx, s.mgr, cmd, writeLine)
 }
