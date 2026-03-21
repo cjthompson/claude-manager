@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/cjthompson/claude-manager/internal/buildinfo"
+	"github.com/cjthompson/claude-manager/internal/events"
 	"github.com/cjthompson/claude-manager/tui/style"
 )
 
@@ -13,6 +14,7 @@ type AgentListItem struct {
 	Prompt string
 	State  string
 	Output string
+	Stats  events.AgentStats
 }
 
 func RenderAgentList(agents []AgentListItem, selected int, width, height int) string {
@@ -32,6 +34,8 @@ func RenderAgentList(agents []AgentListItem, selected int, width, height int) st
 			stateStyle = style.Done.Render
 		case "error":
 			stateStyle = style.Error.Render
+		case "waiting_input":
+			stateStyle = style.WaitingInput.Render
 		default:
 			stateStyle = style.Dim.Render
 		}
@@ -39,7 +43,31 @@ func RenderAgentList(agents []AgentListItem, selected int, width, height int) st
 		if i == selected {
 			cursor = "> "
 		}
-		line := fmt.Sprintf("%s%s [%s] %s", cursor, a.ID, stateStyle(a.State), Truncate(a.Prompt, 60))
+		statsStr := ""
+		if a.Stats.ContextWindow > 0 {
+			pct := a.Stats.ContextUsedPercent
+			ctxText := fmt.Sprintf("%.0f%% ctx", pct)
+			switch {
+			case pct > 80:
+				ctxText = style.CtxHigh.Render(ctxText)
+			case pct > 50:
+				ctxText = style.CtxMed.Render(ctxText)
+			default:
+				ctxText = style.CtxLow.Render(ctxText)
+			}
+			statsStr = ctxText
+		}
+		if a.Stats.CostUSD > 0 {
+			costStr := style.Dim.Render(fmt.Sprintf("$%.2f", a.Stats.CostUSD))
+			if statsStr != "" {
+				statsStr += "  "
+			}
+			statsStr += costStr
+		}
+		line := fmt.Sprintf("%s%s [%s] %s", cursor, a.ID, stateStyle(a.State), Truncate(a.Prompt, 40))
+		if statsStr != "" {
+			line += "  " + statsStr
+		}
 		if i == selected {
 			line = style.Selected.Render(line)
 		}

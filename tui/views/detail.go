@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/cjthompson/claude-manager/internal/events"
 	"github.com/cjthompson/claude-manager/tui/style"
 )
 
@@ -12,6 +13,7 @@ type AgentDetail struct {
 	Prompt string
 	State  string
 	Lines  []string
+	Stats  events.AgentStats
 }
 
 func RenderAgentDetail(d AgentDetail, width, height int) string {
@@ -44,7 +46,43 @@ func RenderAgentDetail(d AgentDetail, width, height int) string {
 		b.WriteString(line)
 		b.WriteString("\n")
 	}
-	b.WriteString("\n")
-	b.WriteString(style.Help.Render("esc: back  q: quit"))
+	if d.Stats.ContextWindow > 0 || d.Stats.CostUSD > 0 || d.Stats.Turns > 0 {
+		b.WriteString(style.Dim.Render("── stats " + strings.Repeat("─", max(0, width-10))))
+		b.WriteString("\n")
+		var parts []string
+		if d.Stats.ContextWindow > 0 {
+			used := float64(d.Stats.ContextUsedTokens) / 1000
+			total := float64(d.Stats.ContextWindow) / 1000
+			unit := "k"
+			if total >= 1000 {
+				used /= 1000
+				total /= 1000
+				unit = "M"
+			}
+			parts = append(parts, fmt.Sprintf("context: %.0f%% (%.0f%s/%.0f%s)", d.Stats.ContextUsedPercent, used, unit, total, unit))
+		}
+		if d.Stats.TokensIn > 0 {
+			parts = append(parts, fmt.Sprintf("tokens: %d in / %d out", d.Stats.TokensIn, d.Stats.TokensOut))
+		}
+		if d.Stats.CostUSD > 0 {
+			parts = append(parts, fmt.Sprintf("cost: $%.2f", d.Stats.CostUSD))
+		}
+		if d.Stats.ToolCalls > 0 {
+			parts = append(parts, fmt.Sprintf("tools: %d", d.Stats.ToolCalls))
+		}
+		if d.Stats.Turns > 0 {
+			parts = append(parts, fmt.Sprintf("turns: %d", d.Stats.Turns))
+		}
+		if d.Stats.DurationSeconds > 0 {
+			parts = append(parts, fmt.Sprintf("duration: %.1fs", d.Stats.DurationSeconds))
+		}
+		b.WriteString(style.Dim.Render(strings.Join(parts, "  ")))
+		b.WriteString("\n")
+	}
+	help := "esc: back  q: quit"
+	if d.State == "waiting_input" {
+		help = "i: input  esc: back  q: quit"
+	}
+	b.WriteString(style.Help.Render(help))
 	return b.String()
 }

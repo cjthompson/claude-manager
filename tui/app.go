@@ -148,11 +148,20 @@ func (m *Model) handleEvent(ev events.Event) {
 		}
 	case events.DaemonEventAgentDone:
 		d.State = "done"
+		if ev.Stats != nil {
+			d.Stats = *ev.Stats
+		}
 	case events.DaemonEventAgentError:
 		d.State = "error"
+		if ev.Stats != nil {
+			d.Stats = *ev.Stats
+		}
 		d.Lines = append(d.Lines, StyleError.Render(fmt.Sprintf("[error] %s", ev.Error)))
 	case events.DaemonEventAgentStateChanged:
 		d.State = ev.State
+		if ev.Stats != nil {
+			d.Stats = *ev.Stats
+		}
 	}
 }
 
@@ -175,7 +184,7 @@ func (m Model) View() string {
 			if len(d.Lines) > 0 {
 				output = d.Lines[len(d.Lines)-1]
 			}
-			items[i] = views.AgentListItem{ID: d.ID, Prompt: d.Prompt, State: d.State, Output: output}
+			items[i] = views.AgentListItem{ID: d.ID, Prompt: d.Prompt, State: d.State, Output: output, Stats: d.Stats}
 		}
 		return views.RenderAgentList(items, m.selected, m.width, m.height)
 	}
