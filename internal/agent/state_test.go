@@ -26,6 +26,10 @@ func TestStateTransitions(t *testing.T) {
 		{"waiting_input to done", agent.StateWaitingInput, agent.EventCompleted, agent.StateDone, false},
 		{"waiting_input to error", agent.StateWaitingInput, agent.EventErrored, agent.StateError, false},
 		{"waiting_input started invalid", agent.StateWaitingInput, agent.EventStarted, agent.StateWaitingInput, true},
+		{"running to waiting_permission", agent.StateRunning, agent.EventPermissionRequested, agent.StateWaitingPermission, false},
+		{"waiting_permission to running", agent.StateWaitingPermission, agent.EventPermissionResolved, agent.StateRunning, false},
+		{"waiting_permission to error", agent.StateWaitingPermission, agent.EventErrored, agent.StateError, false},
+		{"waiting_permission completed invalid", agent.StateWaitingPermission, agent.EventCompleted, agent.StateWaitingPermission, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

@@ -9,11 +9,12 @@ import (
 type State string
 
 const (
-	StateIdle         State = "idle"
-	StateRunning      State = "running"
-	StateWaitingInput State = "waiting_input"
-	StateDone         State = "done"
-	StateError        State = "error"
+	StateIdle              State = "idle"
+	StateRunning           State = "running"
+	StateWaitingInput      State = "waiting_input"
+	StateWaitingPermission State = "waiting_permission"
+	StateDone              State = "done"
+	StateError             State = "error"
 )
 
 // String implements the Stringer interface.
@@ -23,18 +24,21 @@ func (s State) String() string { return string(s) }
 type StateEvent string
 
 const (
-	EventStarted      StateEvent = "started"
-	EventCompleted    StateEvent = "completed"
-	EventErrored      StateEvent = "errored"
-	EventTurnComplete StateEvent = "turn_complete"
-	EventInputSent    StateEvent = "input_sent"
+	EventStarted             StateEvent = "started"
+	EventCompleted           StateEvent = "completed"
+	EventErrored             StateEvent = "errored"
+	EventTurnComplete        StateEvent = "turn_complete"
+	EventInputSent           StateEvent = "input_sent"
+	EventPermissionRequested StateEvent = "permission_requested"
+	EventPermissionResolved  StateEvent = "permission_resolved"
 )
 
 // transitions defines valid state transitions: from state → event → next state.
 var transitions = map[State]map[StateEvent]State{
-	StateIdle:         {EventStarted: StateRunning},
-	StateRunning:      {EventTurnComplete: StateWaitingInput, EventCompleted: StateDone, EventErrored: StateError},
-	StateWaitingInput: {EventInputSent: StateRunning, EventCompleted: StateDone, EventErrored: StateError},
+	StateIdle:              {EventStarted: StateRunning},
+	StateRunning:           {EventTurnComplete: StateWaitingInput, EventCompleted: StateDone, EventErrored: StateError, EventPermissionRequested: StateWaitingPermission},
+	StateWaitingInput:      {EventInputSent: StateRunning, EventCompleted: StateDone, EventErrored: StateError},
+	StateWaitingPermission: {EventPermissionResolved: StateRunning, EventErrored: StateError},
 }
 
 // StateMachine manages agent state with validated transitions.
