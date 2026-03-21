@@ -118,8 +118,21 @@ const (
 	DaemonEventToolResult         DaemonEventType = "tool_result"
 	DaemonEventEventsDropped      DaemonEventType = "events_dropped"
 	DaemonEventAPIRetry           DaemonEventType = "api_retry"
-	DaemonEventDaemonShuttingDown DaemonEventType = "daemon_shutting_down"
+	DaemonEventDaemonShuttingDown  DaemonEventType = "daemon_shutting_down"
+	DaemonEventPermissionPrompt    DaemonEventType = "permission_prompt"
+	DaemonEventPermissionResolved  DaemonEventType = "permission_resolved"
 )
+
+type PermissionRequest struct {
+	ToolName  string         `json:"tool_name"`
+	ToolInput map[string]any `json:"tool_input"`
+	SessionID string         `json:"session_id"`
+	CWD       string         `json:"cwd"`
+}
+
+type PermissionDecision struct {
+	Behavior string `json:"behavior"`
+}
 
 type Event struct {
 	Type      DaemonEventType `json:"type"`
@@ -137,6 +150,8 @@ type Event struct {
 
 	SessionID string      `json:"session_id,omitempty"`
 	Stats     *AgentStats `json:"stats,omitempty"`
+
+	PermissionReq *PermissionRequest `json:"permission_req,omitempty"`
 
 	Error string `json:"error,omitempty"`
 	Count int    `json:"count,omitempty"`

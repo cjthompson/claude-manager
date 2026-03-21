@@ -13,8 +13,10 @@ const (
 	CmdList         CommandType = "list"
 	CmdSubscribeAll CommandType = "subscribe_all"
 	CmdSync         CommandType = "sync"
-	CmdPing         CommandType = "ping"
-	CmdStats        CommandType = "stats"
+	CmdPing               CommandType = "ping"
+	CmdStats              CommandType = "stats"
+	CmdPermissionRequest  CommandType = "permission_request"
+	CmdPermissionResponse CommandType = "permission_response"
 )
 
 type Command struct {
@@ -25,7 +27,10 @@ type Command struct {
 	Prompt       string      `json:"prompt,omitempty"`
 	WorkDir      string      `json:"working_dir,omitempty"`
 	AllowedTools []string    `json:"allowed_tools,omitempty"`
-	Text         string      `json:"text,omitempty"`
+	Text         string         `json:"text,omitempty"`
+	ToolName     string         `json:"tool_name,omitempty"`
+	ToolInputRaw map[string]any `json:"tool_input,omitempty"`
+	Decision     string         `json:"decision,omitempty"`
 }
 
 type ResponseType string
@@ -35,8 +40,9 @@ const (
 	RespListResult  ResponseType = "list_response"
 	RespSyncResult  ResponseType = "sync_response"
 	RespStatsResult ResponseType = "stats_response"
-	RespError       ResponseType = "error_response"
-	RespPong        ResponseType = "pong"
+	RespError              ResponseType = "error_response"
+	RespPong               ResponseType = "pong"
+	RespPermissionDecision ResponseType = "permission_decision"
 )
 
 type Response struct {
@@ -45,5 +51,6 @@ type Response struct {
 	AgentID string          `json:"agent_id,omitempty"`
 	Error   string          `json:"error,omitempty"`
 	Code    string          `json:"code,omitempty"`
-	Agents  json.RawMessage `json:"agents,omitempty"`
+	Agents   json.RawMessage `json:"agents,omitempty"`
+	Decision string          `json:"decision,omitempty"`
 }
