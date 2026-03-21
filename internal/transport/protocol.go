@@ -1,0 +1,46 @@
+package transport
+
+import "encoding/json"
+
+type CommandType string
+
+const (
+	CmdSpawn        CommandType = "spawn"
+	CmdInput        CommandType = "input"
+	CmdKill         CommandType = "kill"
+	CmdList         CommandType = "list"
+	CmdSubscribeAll CommandType = "subscribe_all"
+	CmdSync         CommandType = "sync"
+	CmdPing         CommandType = "ping"
+	CmdStats        CommandType = "stats"
+)
+
+type Command struct {
+	Type         CommandType `json:"type"`
+	ID           string      `json:"id,omitempty"`
+	AgentID      string      `json:"agent_id,omitempty"`
+	Prompt       string      `json:"prompt,omitempty"`
+	WorkDir      string      `json:"working_dir,omitempty"`
+	AllowedTools []string    `json:"allowed_tools,omitempty"`
+	Text         string      `json:"text,omitempty"`
+}
+
+type ResponseType string
+
+const (
+	RespSpawnResult ResponseType = "spawn_result"
+	RespListResult  ResponseType = "list_response"
+	RespSyncResult  ResponseType = "sync_response"
+	RespStatsResult ResponseType = "stats_response"
+	RespError       ResponseType = "error_response"
+	RespPong        ResponseType = "pong"
+)
+
+type Response struct {
+	Type    ResponseType    `json:"type"`
+	ID      string          `json:"id,omitempty"`
+	AgentID string          `json:"agent_id,omitempty"`
+	Error   string          `json:"error,omitempty"`
+	Code    string          `json:"code,omitempty"`
+	Agents  json.RawMessage `json:"agents,omitempty"`
+}
