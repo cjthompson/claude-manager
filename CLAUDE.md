@@ -18,8 +18,11 @@
 - Agent state is only mutated by the agent's state machine goroutine. No locking on agent state.
 
 ## Claude Code CLI Interface
-- Spawn agents with: `claude -p "<prompt>" --output-format stream-json --input-format stream-json --verbose --include-partial-messages`
-- Phase 1: add `--permission-mode acceptEdits` to skip permission prompts
+- Multi-turn agents: `claude --output-format stream-json --input-format stream-json --verbose --permission-mode acceptEdits`
+- One-shot agents (Phase 1): `claude -p "<prompt>" --output-format stream-json --verbose --max-turns 1 --permission-mode acceptEdits`
+- Send prompts via stdin as NDJSON: `{"type":"user","session_id":"","message":{"role":"user","content":"..."},"parent_tool_use_id":null}`
+- Do NOT combine `-p` with `--input-format stream-json` (causes hang — stdin never closes)
+- Phase 1-2: use `--permission-mode acceptEdits` to skip permission prompts
 - Phase 3: permission interception via PermissionRequest hooks in `~/.claude/settings.json` (not `--permission-prompt-tool`)
 - Use `--allowedTools` for static tool permissions
 - Use `--resume <session-id>` to resume sessions
@@ -46,3 +49,6 @@
 - Unit test the state machine transitions
 - Integration test: spawn a real `claude` process, verify event flow
 - Use `t.Parallel()` where tests are independent
+
+## Config Path
+- All daemon state stored in `~/.claude-manager/` (socket, PID file, sessions.json)
