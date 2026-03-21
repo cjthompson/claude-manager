@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"syscall"
+	"time"
 
 	"github.com/cjthompson/claude-manager/internal/agent"
 	"github.com/cjthompson/claude-manager/internal/events"
@@ -48,6 +49,9 @@ func (d *Daemon) Run(ctx context.Context) error {
 	srv.Serve(ctx)
 	slog.Info("daemon shutting down")
 	d.bus.Publish(events.Event{Type: events.DaemonEventDaemonShuttingDown, Reason: "signal"})
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer shutdownCancel()
+	d.mgr.Shutdown(shutdownCtx)
 	return nil
 }
 
