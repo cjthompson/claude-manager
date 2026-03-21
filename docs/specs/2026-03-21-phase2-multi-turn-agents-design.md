@@ -260,16 +260,18 @@ Agent detail view gets a stats footer:
 
 ```
 ── stats ──────────────────────────────
-tokens: 1,234 in / 567 out  cost: $0.12  tools: 15  duration: 45.2s
+context: 12% (120k/1M)  tokens: 1,234 in / 567 out  cost: $0.12  tools: 15  turns: 3  duration: 45.2s
 ```
 
-Agent list view shows cost next to each agent:
+Agent list view shows context usage and cost next to each agent:
 
 ```
-> agent-abc123 [waiting_input] refactor the auth module  $0.12
-  agent-def456 [running] fix the CI pipeline  $0.08
-  agent-ghi789 [done] update README  $0.03
+> agent-abc123 [waiting_input] refactor the auth module  12% ctx  $0.12
+  agent-def456 [running] fix the CI pipeline  8% ctx  $0.08
+  agent-ghi789 [done] update README  3% ctx  $0.03
 ```
+
+Context percentage is the primary stat — it tells you at a glance how much runway an agent has left before context compaction. Color-code it: green (<50%), yellow (50-80%), red (>80%).
 
 ---
 
@@ -300,10 +302,22 @@ case events.EventTypeResult:
     if ev.TotalCostUSD > 0 {
         entry.stats.CostUSD += ev.TotalCostUSD
     }
+    // Context window usage from modelUsage in result event
+    if ev.ModelUsage != nil {
+        for _, mu := range ev.ModelUsage {
+            entry.stats.ContextWindow = mu.ContextWindow
+            entry.stats.ContextUsedTokens = mu.InputTokens + mu.CacheReadInputTokens + mu.CacheCreationInputTokens
+            if mu.ContextWindow > 0 {
+                entry.stats.ContextUsedPercent = float64(entry.stats.ContextUsedTokens) / float64(mu.ContextWindow) * 100
+            }
+        }
+    }
     entry.stats.DurationSeconds = time.Since(entry.started).Seconds()
 ```
 
 **Cost validation note:** Verify during smoke testing whether `total_cost_usd` in multi-turn sessions is per-turn or cumulative across all turns. The code above assumes per-turn (`+=`). If it is cumulative, change to simple assignment (`=`).
+
+**Context window note:** The `modelUsage` field in result events provides `contextWindow` (e.g., 1000000) and per-model token counts. Context usage percentage is computed from total input tokens (including cache) relative to the context window. This is the most important stat for multi-turn agents — it tells you how close the agent is to needing context compaction.
 
 ### 4.2 AgentStats Expansion
 
@@ -319,6 +333,9 @@ type AgentStats struct {
     Turns                int     `json:"turns"`
     DurationSeconds      float64 `json:"duration_seconds"`
     CostUSD              float64 `json:"cost_usd"`
+    ContextWindow        int     `json:"context_window"`
+    ContextUsedTokens    int     `json:"context_used_tokens"`
+    ContextUsedPercent   float64 `json:"context_used_percent"`
 }
 ```
 
@@ -328,10 +345,24 @@ Every `agent_state_changed` and `agent_done`/`agent_error` event includes the cu
 
 ### 4.4 RawStreamEvent Changes
 
-Add `TotalCostUSD` field to `RawStreamEvent` to capture the cost from result events:
+Add fields to `RawStreamEvent` to capture cost and context window from result events:
 
 ```go
-TotalCostUSD float64 `json:"total_cost_usd,omitempty"`
+TotalCostUSD float64                    `json:"total_cost_usd,omitempty"`
+ModelUsage   map[string]ModelUsageEntry `json:"modelUsage,omitempty"`
+```
+
+New type for model usage:
+
+```go
+type ModelUsageEntry struct {
+    InputTokens              int `json:"inputTokens"`
+    OutputTokens             int `json:"outputTokens"`
+    CacheReadInputTokens     int `json:"cacheReadInputTokens"`
+    CacheCreationInputTokens int `json:"cacheCreationInputTokens"`
+    ContextWindow            int `json:"contextWindow"`
+    MaxOutputTokens          int `json:"maxOutputTokens"`
+}
 ```
 
 ---
