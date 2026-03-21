@@ -12,7 +12,7 @@ import (
 
 func main() {
 	home, _ := os.UserHomeDir()
-	sockPath := filepath.Join(home, ".clauded", "clauded.sock")
+	sockPath := filepath.Join(home, ".claude-manager", "clauded.sock")
 	c, err := client.Dial(sockPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Cannot connect to clauded: %v\nIs the daemon running?\n", err)

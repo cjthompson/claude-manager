@@ -16,7 +16,7 @@ type Config struct {
 
 func DefaultConfig() Config {
 	home, _ := os.UserHomeDir()
-	dir := filepath.Join(home, ".clauded")
+	dir := filepath.Join(home, ".claude-manager")
 	return Config{
 		SocketPath:          filepath.Join(dir, "clauded.sock"),
 		PIDFile:             filepath.Join(dir, "clauded.pid"),
