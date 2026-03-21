@@ -111,6 +111,30 @@ func TestParseMalformedLineSkipped(t *testing.T) {
 	if len(collected) != 1 { t.Fatalf("expected 1 event (malformed skipped), got %d", len(collected)) }
 }
 
+func TestParseResultWithModelUsage(t *testing.T) {
+	input := `{"type":"result","subtype":"success","is_error":false,"total_cost_usd":0.095,"modelUsage":{"claude-opus-4-6[1m]":{"inputTokens":3,"outputTokens":6,"cacheReadInputTokens":13021,"cacheCreationInputTokens":12090,"contextWindow":1000000,"maxOutputTokens":64000,"costUSD":0.082}},"session_id":"abc123"}` + "\n"
+	ch := make(chan events.RawStreamEvent, 10)
+	err := events.Parse(strings.NewReader(input), ch)
+	if err != nil {
+		t.Fatalf("parse error: %v", err)
+	}
+	close(ch)
+	ev := <-ch
+	if ev.Type != events.EventTypeResult {
+		t.Fatalf("expected result, got %s", ev.Type)
+	}
+	if ev.TotalCostUSD != 0.095 {
+		t.Errorf("expected cost 0.095, got %f", ev.TotalCostUSD)
+	}
+	mu, ok := ev.ModelUsage["claude-opus-4-6[1m]"]
+	if !ok {
+		t.Fatal("missing modelUsage entry")
+	}
+	if mu.ContextWindow != 1000000 {
+		t.Errorf("expected context window 1000000, got %d", mu.ContextWindow)
+	}
+}
+
 func TestParseEmptyLinesSkipped(t *testing.T) {
 	t.Parallel()
 	input := `

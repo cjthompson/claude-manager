@@ -49,6 +49,9 @@ type RawStreamEvent struct {
 	PermissionDenials []PermissionDenial `json:"permission_denials,omitempty"`
 
 	RateLimitInfo *RateLimitInfo `json:"rate_limit_info,omitempty"`
+
+	TotalCostUSD float64                    `json:"total_cost_usd,omitempty"`
+	ModelUsage   map[string]ModelUsageEntry `json:"modelUsage,omitempty"`
 }
 
 type MessageEnvelope struct {
@@ -83,6 +86,16 @@ type UsageInfo struct {
 type RateLimitInfo struct {
 	Status        string `json:"status"`
 	RateLimitType string `json:"rateLimitType,omitempty"`
+}
+
+type ModelUsageEntry struct {
+	InputTokens              int     `json:"inputTokens"`
+	OutputTokens             int     `json:"outputTokens"`
+	CacheReadInputTokens     int     `json:"cacheReadInputTokens"`
+	CacheCreationInputTokens int     `json:"cacheCreationInputTokens"`
+	ContextWindow            int     `json:"contextWindow"`
+	MaxOutputTokens          int     `json:"maxOutputTokens"`
+	CostUSD                  float64 `json:"costUSD"`
 }
 
 type PermissionDenial struct {
@@ -133,9 +146,15 @@ type Event struct {
 }
 
 type AgentStats struct {
-	TokensIn         int     `json:"tokens_in"`
-	TokensOut        int     `json:"tokens_out"`
-	ToolCalls        int     `json:"tool_calls"`
-	DurationSeconds  float64 `json:"duration_seconds"`
-	EstimatedCostUSD float64 `json:"estimated_cost_usd"`
+	TokensIn            int     `json:"tokens_in"`
+	TokensOut           int     `json:"tokens_out"`
+	CacheReadTokens     int     `json:"cache_read_tokens"`
+	CacheCreationTokens int     `json:"cache_creation_tokens"`
+	ToolCalls           int     `json:"tool_calls"`
+	Turns               int     `json:"turns"`
+	DurationSeconds     float64 `json:"duration_seconds"`
+	CostUSD             float64 `json:"cost_usd"`
+	ContextWindow       int     `json:"context_window"`
+	ContextUsedTokens   int     `json:"context_used_tokens"`
+	ContextUsedPercent  float64 `json:"context_used_percent"`
 }
