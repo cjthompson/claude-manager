@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>clauded</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="app">
+        <header id="header">
+            <div class="header-left">
+                <h1>clauded</h1>
+                <span id="connection-status" class="status-dot disconnected"></span>
+            </div>
+            <div class="header-right">
+                <span id="agent-counts"></span>
+            </div>
+        </header>
+        <div id="content">
+            <aside id="sidebar">
+                <div class="sidebar-header">
+                    <span>Agents</span>
+                    <button id="spawn-btn" title="New Agent">+</button>
+                </div>
+                <div id="spawn-form" class="hidden">
+                    <input id="spawn-prompt" type="text" placeholder="Prompt..." autofocus>
+                    <input id="spawn-workdir" type="text" placeholder="Working dir (optional)">
+                    <div class="form-actions">
+                        <button id="spawn-submit">Spawn</button>
+                        <button id="spawn-cancel">Cancel</button>
+                    </div>
+                </div>
+                <div id="agent-list"></div>
+            </aside>
+            <main id="main-panel">
+                <div id="no-selection">
+                    <p>Select an agent or spawn a new one</p>
+                </div>
+                <div id="agent-detail" class="hidden">
+                    <div id="agent-header"></div>
+                    <div id="output"></div>
+                    <div id="stats-bar"></div>
+                    <div id="permission-bar" class="hidden">
+                        <div id="permission-info"></div>
+                        <div class="permission-actions">
+                            <button id="perm-accept" class="btn-accept">Accept</button>
+                            <button id="perm-deny" class="btn-deny">Deny</button>
+                        </div>
+                    </div>
+                    <div id="input-bar" class="hidden">
+                        <input id="input-text" type="text" placeholder="Type follow-up...">
+                        <button id="input-send">Send</button>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+    <script src="app.js"></script>
+</body>
+</html>
