@@ -182,6 +182,43 @@ Two ways an agent conversation ends:
 1. **User closes it** — client sends a `close` command. Daemon calls `Process.CloseStdin()`, which sends EOF to claude. Claude finishes and exits. Agent transitions to `done`.
 2. **Claude exits on its own** — e.g., if it hits an error or decides it's done. Agent transitions to `done` or `error`.
 
+### 1.7 Process Cleanup and Daemon Shutdown
+
+**Problem:** Phase 1 uses `exec.CommandContext` which sends SIGKILL on context cancel. This is insufficient:
+- SIGKILL gives claude no chance to clean up (save session state, etc.)
+- Only kills the direct child, not grandchildren (claude's bash subprocesses become orphans)
+- If the daemon itself is SIGKILLed or crashes, context cancel never fires
+
+**Solution — process groups + graceful shutdown:**
+
+1. **Process groups:** Set `cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}` so each agent subprocess runs in its own process group. On kill, send signals to the entire group (`-pgid`) to catch grandchildren.
+
+2. **Graceful shutdown sequence** (on SIGINT/SIGTERM to daemon):
+   - Close stdin on all agents (EOF signals claude to finish)
+   - Wait up to `ShutdownDrainSec` (default 10s) for agents to exit
+   - SIGTERM the process group of any agents still running
+   - Wait 5s more
+   - SIGKILL the process group of any agents still alive
+
+3. **Kill method upgrade:** `Manager.Kill` sends SIGTERM to the process group first, then SIGKILL after a timeout, instead of just cancelling the context.
+
+4. **Crash safety:** Set `cmd.Cancel` on the `exec.Cmd` to send SIGTERM to the process group instead of the default SIGKILL to the process. This is Go 1.20+'s `exec.Cmd.Cancel` field.
+
+5. **Manager.Shutdown method:**
+
+```go
+func (m *Manager) Shutdown(ctx context.Context) {
+    // Close stdin on all running agents
+    // Wait for agents to exit or context deadline
+    // SIGTERM remaining process groups
+    // Wait briefly, then SIGKILL stragglers
+}
+```
+
+Called from `daemon.Run` after the signal context cancels, before returning.
+
+**Note on macOS:** There is no `Pdeathsig` equivalent on macOS. If the daemon is SIGKILLed (not SIGTERM), orphaned claude processes will continue running. This is an accepted limitation — the sessions file allows them to be discovered and resumed or killed on next daemon start.
+
 ---
 
 ## 2. Transport & Client Changes
@@ -420,8 +457,9 @@ A "sessions" view (press `s` from list view) shows saved sessions that can be re
 | File | Changes |
 |------|---------|
 | `internal/daemon/config.go` | `~/.clauded/` → `~/.claude-manager/` |
-| `internal/agent/manager.go` | Remove `-p`/`--max-turns`, stdin-driven prompts, cumulative stats, session tracking |
-| `internal/agent/process.go` | Add `SendMessage` method |
+| `internal/agent/manager.go` | Remove `-p`/`--max-turns`, stdin-driven prompts, cumulative stats, session tracking, add `Shutdown` method |
+| `internal/agent/process.go` | Add `SendMessage` method, process groups (`Setpgid`), graceful kill (SIGTERM → SIGKILL) |
+| `internal/daemon/daemon.go` | Call `Manager.Shutdown` on signal, before returning |
 | `internal/agent/state.go` | Add `waiting_input` state, new transitions |
 | `internal/agent/state_test.go` | Test new transitions |
 | `internal/events/types.go` | Expand `AgentStats`, add `TotalCostUSD` to `RawStreamEvent` |
