@@ -16,6 +16,7 @@ const (
 	viewList view = iota
 	viewDetail
 	viewNewPrompt
+	viewInput
 )
 
 type EventMsg events.Event
@@ -64,6 +65,31 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
+	if m.view == viewInput {
+		switch key {
+		case "enter":
+			if m.promptInput != "" && m.selected < len(m.agentIDs) {
+				_ = m.client.SendInput(m.agentIDs[m.selected], m.promptInput)
+				m.promptInput = ""
+				m.view = viewDetail
+			}
+			return m, nil
+		case "esc":
+			m.promptInput = ""
+			m.view = viewDetail
+			return m, nil
+		case "backspace":
+			if len(m.promptInput) > 0 {
+				m.promptInput = m.promptInput[:len(m.promptInput)-1]
+			}
+			return m, nil
+		default:
+			if len(key) == 1 {
+				m.promptInput += key
+			}
+			return m, nil
+		}
+	}
 	if m.view == viewNewPrompt {
 		switch key {
 		case "enter":
@@ -110,6 +136,13 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.view == viewList {
 			m.view = viewNewPrompt
 			m.promptInput = ""
+		}
+	case "i":
+		if m.view == viewDetail && m.selected < len(m.agentIDs) {
+			if d, ok := m.agents[m.agentIDs[m.selected]]; ok && d.State == "waiting_input" {
+				m.view = viewInput
+				m.promptInput = ""
+			}
 		}
 	case "K":
 		if m.view == viewList && len(m.agentIDs) > 0 && m.selected < len(m.agentIDs) {
@@ -169,6 +202,14 @@ func (m Model) View() string {
 	switch m.view {
 	case viewNewPrompt:
 		return fmt.Sprintf("%s\n\nPrompt: %s_\n\n%s", StyleTitle.Render("New Agent"), m.promptInput, StyleHelp.Render("enter: spawn  esc: cancel"))
+	case viewInput:
+		if m.selected < len(m.agentIDs) {
+			if d, ok := m.agents[m.agentIDs[m.selected]]; ok {
+				detail := views.RenderAgentDetail(*d, m.width, m.height-3)
+				return detail + "\n" + StyleTitle.Render("Input: ") + m.promptInput + "_\n" + StyleHelp.Render("enter: send  esc: cancel")
+			}
+		}
+		return "No agent selected"
 	case viewDetail:
 		if m.selected < len(m.agentIDs) {
 			if d, ok := m.agents[m.agentIDs[m.selected]]; ok {
