@@ -46,14 +46,15 @@ type agentEntry struct {
 
 // Manager wires Process + StateMachine + Bus to manage agent lifecycles.
 type Manager struct {
-	mu     sync.RWMutex
-	agents map[string]*agentEntry
-	bus    *events.Bus
+	mu       sync.RWMutex
+	agents   map[string]*agentEntry
+	bus      *events.Bus
+	sessions *SessionStore
 }
 
 // NewManager creates a new Manager backed by the given event bus.
-func NewManager(bus *events.Bus) *Manager {
-	return &Manager{agents: make(map[string]*agentEntry), bus: bus}
+func NewManager(bus *events.Bus, sessions *SessionStore) *Manager {
+	return &Manager{agents: make(map[string]*agentEntry), bus: bus, sessions: sessions}
 }
 
 // Spawn creates and starts a new agent. Returns the agent ID.
@@ -172,6 +173,14 @@ func (m *Manager) processStreamEvent(entry *agentEntry, ev events.RawStreamEvent
 		slog.Debug("stream event", "agent_id", entry.id, "type", "system", "subtype", ev.Subtype)
 		if ev.Subtype == string(events.SystemSubtypeInit) && ev.SessionID != "" {
 			entry.sessionID = ev.SessionID
+			if m.sessions != nil {
+				m.sessions.Save(SessionEntry{
+					AgentID: entry.id, SessionID: ev.SessionID,
+					Prompt: entry.prompt, WorkDir: entry.workDir,
+					Started: entry.started, State: string(entry.state.Current()),
+				})
+				_ = m.sessions.Flush()
+			}
 		}
 
 	case events.EventTypeAssistant:

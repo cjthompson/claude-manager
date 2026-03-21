@@ -25,7 +25,10 @@ type Daemon struct {
 
 func New(cfg Config) *Daemon {
 	bus := events.NewBus()
-	return &Daemon{config: cfg, bus: bus, mgr: agent.NewManager(bus)}
+	sessPath := filepath.Join(filepath.Dir(cfg.SocketPath), "sessions.json")
+	sessions := agent.NewSessionStore(sessPath)
+	_ = sessions.Load()
+	return &Daemon{config: cfg, bus: bus, mgr: agent.NewManager(bus, sessions)}
 }
 
 func (d *Daemon) Run(ctx context.Context) error {

@@ -2,6 +2,7 @@ package agent_test
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -12,7 +13,8 @@ import (
 func TestManagerSpawnAndList(t *testing.T) {
 	t.Parallel()
 	bus := events.NewBus()
-	mgr := agent.NewManager(bus)
+	sessions := agent.NewSessionStore(filepath.Join(t.TempDir(), "sessions.json"))
+	mgr := agent.NewManager(bus, sessions)
 	id, err := mgr.Spawn(context.Background(), agent.SpawnOptions{
 		Prompt: "test prompt", Command: "echo",
 		Args: []string{`{"type":"result","result":"Done."}`}, WorkDir: t.TempDir(),
@@ -38,7 +40,8 @@ func TestManagerSpawnAndList(t *testing.T) {
 func TestManagerAgentCompletes(t *testing.T) {
 	t.Parallel()
 	bus := events.NewBus()
-	mgr := agent.NewManager(bus)
+	sessions := agent.NewSessionStore(filepath.Join(t.TempDir(), "sessions.json"))
+	mgr := agent.NewManager(bus, sessions)
 	ch, subID := bus.Subscribe(50)
 	defer bus.Unsubscribe(subID)
 	_, err := mgr.Spawn(context.Background(), agent.SpawnOptions{
@@ -64,7 +67,8 @@ func TestManagerAgentCompletes(t *testing.T) {
 func TestManagerKill(t *testing.T) {
 	t.Parallel()
 	bus := events.NewBus()
-	mgr := agent.NewManager(bus)
+	sessions := agent.NewSessionStore(filepath.Join(t.TempDir(), "sessions.json"))
+	mgr := agent.NewManager(bus, sessions)
 	ch, subID := bus.Subscribe(50)
 	defer bus.Unsubscribe(subID)
 	id, err := mgr.Spawn(context.Background(), agent.SpawnOptions{
@@ -101,7 +105,8 @@ func TestManagerKill(t *testing.T) {
 func TestManagerKillNotFound(t *testing.T) {
 	t.Parallel()
 	bus := events.NewBus()
-	mgr := agent.NewManager(bus)
+	sessions := agent.NewSessionStore(filepath.Join(t.TempDir(), "sessions.json"))
+	mgr := agent.NewManager(bus, sessions)
 	err := mgr.Kill("nonexistent")
 	if err == nil {
 		t.Error("expected error for nonexistent agent")
