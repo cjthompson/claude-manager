@@ -1,0 +1,28 @@
+# clauded configuration
+# Copy to ~/.clauded/config.toml and customize.
+
+[daemon]
+socket_path = "~/.clauded/clauded.sock"
+pid_file = "~/.clauded/clauded.pid"
+log_level = "info"              # debug, info, warn, error
+shutdown_drain_seconds = 10     # how long to wait for agents after SIGTERM
+
+[claude]
+executable = "claude"           # path to claude CLI
+max_concurrent_agents = 5
+default_working_dir = "~"
+
+[output]
+recent_buffer_lines = 200       # per-agent output ring buffer
+
+# Permission rules (Phase 3)
+# [[rules]]
+# action = "accept"
+# tools = ["Read", "Grep", "Glob"]
+
+# WebSocket (Phase 4)
+# [websocket]
+# enabled = false
+# listen = "127.0.0.1:7483"
+# auth_mode = "bearer"
+# auth_token = ""
