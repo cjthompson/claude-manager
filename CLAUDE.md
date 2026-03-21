@@ -61,3 +61,11 @@
 - Format: `[{"action": "accept|deny|prompt", "tools": ["ToolName"], "pattern": "glob"}]`
 - Rules evaluated in order, first match wins, default: prompt user
 - Pattern matches `command` for Bash, `file_path` for Write/Edit/Read
+
+## WebSocket Transport (Phase 4)
+- Enable with `-ws 127.0.0.1:7483 -ws-token <secret>`
+- Web UI at `http://<host>:<port>/`
+- WebSocket endpoint at `ws://<host>:<port>/ws`
+- Same JSON protocol as Unix socket
+- Auth: bearer token via `Authorization: Bearer <token>` header or `?token=<token>` query param
+- Non-loopback binding requires auth (daemon refuses to start without it)
