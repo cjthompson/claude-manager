@@ -1,0 +1,48 @@
+# clauded — Claude Code Orchestration Daemon
+
+## Language & Conventions
+- Go 1.22+. No Python scripting.
+- Module path: github.com/cjthompson/claude-manager
+- Use `slog` for structured logging throughout.
+- Error wrapping: `fmt.Errorf("descriptive context: %w", err)`
+- Test files adjacent to source: `foo_test.go` next to `foo.go`.
+- Use table-driven tests where applicable.
+- Run `go vet ./...` and `staticcheck ./...` before committing.
+
+## Architecture Rules
+- Claude Code CLI is a BLACK BOX. Never parse its internals or make assumptions about its implementation. Interact only via documented CLI flags and stream-json protocol.
+- The daemon is the SINGLE SOURCE OF TRUTH for all agent state. Clients are stateless viewers.
+- All client↔daemon communication uses plain JSON, newline-delimited. No protobuf, no msgpack.
+- Unix socket for local clients, WebSocket for remote clients. Same protocol on both.
+- Events are broadcast via fan-out bus. Non-blocking publish — drop oldest events for slow subscribers rather than blocking the bus.
+- Agent state is only mutated by the agent's state machine goroutine. No locking on agent state.
+
+## Claude Code CLI Interface
+- Spawn agents with: `claude -p "<prompt>" --output-format stream-json --input-format stream-json --verbose --include-partial-messages`
+- Phase 1: add `--permission-mode accept-edits` to skip permission prompts
+- Phase 3: permission interception via PermissionRequest hooks in `~/.claude/settings.json` (not `--permission-prompt-tool`)
+- Use `--allowedTools` for static tool permissions
+- Use `--resume <session-id>` to resume sessions
+- Use `--continue` to continue the latest session
+- Working directory set with `--cwd` or by setting the subprocess cwd
+- Stream-json output is NDJSON (one JSON object per line)
+
+## Key Dependencies
+- bubbletea: TUI framework (Elm architecture)
+- lipgloss: TUI styling
+- gorilla/websocket or nhooyr.io/websocket: WebSocket server
+- No ORM, no heavy frameworks. Standard library where possible.
+
+## File Organization
+- `cmd/` — entry points only (minimal main.go files)
+- `internal/` — daemon internals (not importable externally)
+- `pkg/` — shared client library (importable by external tools)
+- `tui/` — bubbletea TUI code
+- `web/` — web UI static files and server
+- `bot/` — Telegram bot
+
+## Testing
+- Unit test the event parser thoroughly (it's the most critical path)
+- Unit test the state machine transitions
+- Integration test: spawn a real `claude` process, verify event flow
+- Use `t.Parallel()` where tests are independent
