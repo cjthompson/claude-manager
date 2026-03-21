@@ -220,6 +220,124 @@ done
 	}
 }
 
+func TestIntegrationPermissionRules(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+
+	tmpDir := t.TempDir()
+	sockPath := filepath.Join(tmpDir, "test.sock")
+	cfg := daemon.Config{
+		SocketPath:          sockPath,
+		PIDFile:             filepath.Join(tmpDir, "test.pid"),
+		ShutdownDrainSec:    2,
+		ClaudeExecutable:    "echo",
+		MaxConcurrentAgents: 5,
+		OutputBufferLines:   50,
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	d := daemon.New(cfg)
+	daemonErr := make(chan error, 1)
+	go func() { daemonErr <- d.Run(ctx) }()
+	time.Sleep(300 * time.Millisecond)
+
+	// Test auto-accept: Read should be accepted by default rules
+	// (HandlePermissionRequest returns deny for unknown sessions,
+	//  so we test the rules engine path through the manager)
+	decision := d.Manager().HandlePermissionRequest("nonexistent", events.PermissionRequest{
+		ToolName:  "Read",
+		ToolInput: map[string]any{"file_path": "/tmp/test"},
+	})
+	// Unknown session returns deny
+	if decision.Behavior != "deny" {
+		t.Errorf("expected deny for unknown session, got %s", decision.Behavior)
+	}
+
+	// Spawn a real mock agent to get a session ID, then test permissions
+	script := filepath.Join(tmpDir, "mock-claude-perm.sh")
+	os.WriteFile(script, []byte(`#!/bin/bash
+echo '{"type":"system","subtype":"init","session_id":"perm-test-session"}'
+while IFS= read -r line; do
+  echo '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"ok"}]}}'
+  echo '{"type":"result","subtype":"success","is_error":false,"total_cost_usd":0.01,"session_id":"perm-test-session"}'
+done
+`), 0755)
+
+	c, err := client.Dial(sockPath)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer c.Close()
+
+	agentID, err := d.Manager().Spawn(ctx, agent.SpawnOptions{
+		Prompt:  "test",
+		Command: script,
+		WorkDir: tmpDir,
+	})
+	if err != nil {
+		t.Fatalf("spawn: %v", err)
+	}
+
+	// Wait for the agent to reach waiting_input (first turn done)
+	waitForState(t, c, agentID, "waiting_input", 10*time.Second)
+
+	// Now the agent has session_id "perm-test-session"
+	// Test auto-accept for Read
+	decision = d.Manager().HandlePermissionRequest("perm-test-session", events.PermissionRequest{
+		ToolName:  "Read",
+		ToolInput: map[string]any{"file_path": "/tmp/test"},
+	})
+	if decision.Behavior != "allow" {
+		t.Errorf("expected allow for Read, got %s", decision.Behavior)
+	}
+
+	// Test auto-deny for rm -rf
+	decision = d.Manager().HandlePermissionRequest("perm-test-session", events.PermissionRequest{
+		ToolName:  "Bash",
+		ToolInput: map[string]any{"command": "rm -rf /home"},
+	})
+	if decision.Behavior != "deny" {
+		t.Errorf("expected deny for rm -rf, got %s", decision.Behavior)
+	}
+
+	// Test prompt action for Write (default rules prompt for Write)
+	// This would block, so test it in a goroutine
+	doneCh := make(chan events.PermissionDecision, 1)
+	go func() {
+		d := d.Manager().HandlePermissionRequest("perm-test-session", events.PermissionRequest{
+			ToolName:  "Write",
+			ToolInput: map[string]any{"file_path": "/tmp/foo.txt"},
+		})
+		doneCh <- d
+	}()
+
+	// Wait for the permission prompt event
+	waitForState(t, c, agentID, "waiting_permission", 10*time.Second)
+
+	// Respond with allow
+	if err := d.Manager().RespondPermission(agentID, "allow"); err != nil {
+		t.Fatalf("respond permission: %v", err)
+	}
+
+	// Check the decision
+	select {
+	case dec := <-doneCh:
+		if dec.Behavior != "allow" {
+			t.Errorf("expected allow after response, got %s", dec.Behavior)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for permission decision")
+	}
+
+	// Cleanup
+	d.Manager().CloseAgent(agentID)
+	cancel()
+	<-daemonErr
+}
+
 func waitForState(t *testing.T, c *client.Client, agentID, wantState string, timeout time.Duration) {
 	t.Helper()
 	deadline := time.After(timeout)
