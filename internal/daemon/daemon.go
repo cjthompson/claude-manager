@@ -56,3 +56,7 @@ func (d *Daemon) writePIDFile() error {
 }
 
 func (d *Daemon) removePIDFile() { os.Remove(d.config.PIDFile) }
+
+// Manager returns the agent manager so tests can spawn agents directly
+// with custom commands, bypassing the transport layer.
+func (d *Daemon) Manager() *agent.Manager { return d.mgr }
