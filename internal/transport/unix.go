@@ -119,6 +119,30 @@ func (s *UnixServer) handleCommand(ctx context.Context, cmd Command, writeLine f
 			return
 		}
 		writeLine(Response{Type: RespSpawnResult, ID: cmd.ID, AgentID: id})
+	case CmdInput:
+		if err := s.mgr.SendInput(cmd.AgentID, cmd.Text); err != nil {
+			writeLine(Response{Type: RespError, ID: cmd.ID, Error: err.Error()})
+			return
+		}
+		writeLine(Response{Type: RespPong, ID: cmd.ID})
+	case CmdClose:
+		if err := s.mgr.CloseAgent(cmd.AgentID); err != nil {
+			writeLine(Response{Type: RespError, ID: cmd.ID, Error: err.Error()})
+			return
+		}
+		writeLine(Response{Type: RespPong, ID: cmd.ID})
+	case CmdResume:
+		id, err := s.mgr.Spawn(ctx, agent.SpawnOptions{
+			Prompt:  "",
+			Command: "claude",
+			Args:    []string{"--resume", cmd.SessionID, "--output-format", "stream-json", "--input-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits"},
+			WorkDir: cmd.WorkDir,
+		})
+		if err != nil {
+			writeLine(Response{Type: RespError, ID: cmd.ID, Error: err.Error(), Code: "resume_failed"})
+			return
+		}
+		writeLine(Response{Type: RespSpawnResult, ID: cmd.ID, AgentID: id})
 	case CmdKill:
 		if err := s.mgr.Kill(cmd.AgentID); err != nil {
 			writeLine(Response{Type: RespError, ID: cmd.ID, Error: err.Error()})

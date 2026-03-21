@@ -7,6 +7,8 @@ type CommandType string
 const (
 	CmdSpawn        CommandType = "spawn"
 	CmdInput        CommandType = "input"
+	CmdClose        CommandType = "close"
+	CmdResume       CommandType = "resume"
 	CmdKill         CommandType = "kill"
 	CmdList         CommandType = "list"
 	CmdSubscribeAll CommandType = "subscribe_all"
@@ -19,6 +21,7 @@ type Command struct {
 	Type         CommandType `json:"type"`
 	ID           string      `json:"id,omitempty"`
 	AgentID      string      `json:"agent_id,omitempty"`
+	SessionID    string      `json:"session_id,omitempty"`
 	Prompt       string      `json:"prompt,omitempty"`
 	WorkDir      string      `json:"working_dir,omitempty"`
 	AllowedTools []string    `json:"allowed_tools,omitempty"`
