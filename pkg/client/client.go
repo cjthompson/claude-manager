@@ -127,4 +127,34 @@ func (c *Client) List() error {
 	return c.send(transport.Command{Type: transport.CmdList, ID: id})
 }
 
+func (c *Client) SendInput(agentID, text string) error {
+	id := c.newID()
+	if err := c.send(transport.Command{Type: transport.CmdInput, ID: id, AgentID: agentID, Text: text}); err != nil {
+		return err
+	}
+	_, err := c.waitResponse(id)
+	return err
+}
+
+func (c *Client) CloseAgent(agentID string) error {
+	id := c.newID()
+	if err := c.send(transport.Command{Type: transport.CmdClose, ID: id, AgentID: agentID}); err != nil {
+		return err
+	}
+	_, err := c.waitResponse(id)
+	return err
+}
+
+func (c *Client) Resume(sessionID, workDir string) (string, error) {
+	id := c.newID()
+	if err := c.send(transport.Command{Type: transport.CmdResume, ID: id, SessionID: sessionID, WorkDir: workDir}); err != nil {
+		return "", err
+	}
+	resp, err := c.waitResponse(id)
+	if err != nil {
+		return "", err
+	}
+	return resp.AgentID, nil
+}
+
 func (c *Client) Close() error { return c.conn.Close() }
