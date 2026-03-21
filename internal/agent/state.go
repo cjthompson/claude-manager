@@ -1,6 +1,9 @@
 package agent
 
-import "fmt"
+import (
+	"fmt"
+	"sync"
+)
 
 // State represents the lifecycle state of an agent.
 type State string
@@ -31,7 +34,9 @@ var transitions = map[State]map[StateEvent]State{
 }
 
 // StateMachine manages agent state with validated transitions.
+// It is safe for concurrent reads and writes.
 type StateMachine struct {
+	mu      sync.RWMutex
 	current State
 }
 
@@ -40,12 +45,18 @@ func NewStateMachine(initial State) *StateMachine {
 	return &StateMachine{current: initial}
 }
 
-// Current returns the current state.
-func (sm *StateMachine) Current() State { return sm.current }
+// Current returns the current state. Safe for concurrent access.
+func (sm *StateMachine) Current() State {
+	sm.mu.RLock()
+	defer sm.mu.RUnlock()
+	return sm.current
+}
 
 // Transition attempts to move to the next state for the given event.
 // Returns an error if the transition is not allowed from the current state.
 func (sm *StateMachine) Transition(event StateEvent) error {
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
 	allowed, ok := transitions[sm.current]
 	if !ok {
 		return fmt.Errorf("no transitions from state %s", sm.current)
