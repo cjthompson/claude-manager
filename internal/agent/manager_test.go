@@ -65,26 +65,36 @@ func TestManagerKill(t *testing.T) {
 	t.Parallel()
 	bus := events.NewBus()
 	mgr := agent.NewManager(bus)
+	ch, subID := bus.Subscribe(50)
+	defer bus.Unsubscribe(subID)
 	id, err := mgr.Spawn(context.Background(), agent.SpawnOptions{
 		Prompt: "long task", Command: "sleep", Args: []string{"60"}, WorkDir: t.TempDir(),
 	})
 	if err != nil {
 		t.Fatalf("Spawn: %v", err)
 	}
+	// Give the goroutine time to start the process before killing it.
+	time.Sleep(100 * time.Millisecond)
 	err = mgr.Kill(id)
 	if err != nil {
 		t.Fatalf("Kill: %v", err)
 	}
-	time.Sleep(500 * time.Millisecond)
-	agents := mgr.List()
-	found := false
-	for _, a := range agents {
-		if a.ID == id && (a.State == "done" || a.State == "error") {
-			found = true
+	timeout := time.After(5 * time.Second)
+	for {
+		select {
+		case ev := <-ch:
+			if ev.AgentID == id && (ev.Type == events.DaemonEventAgentDone || ev.Type == events.DaemonEventAgentError) {
+				return
+			}
+		case <-timeout:
+			agents := mgr.List()
+			for _, a := range agents {
+				if a.ID == id {
+					t.Fatalf("timed out waiting for agent done/error, current state: %s", a.State)
+				}
+			}
+			t.Fatal("timed out waiting for agent done/error, agent not found")
 		}
-	}
-	if !found {
-		t.Error("expected agent to be in done or error state after kill")
 	}
 }
 

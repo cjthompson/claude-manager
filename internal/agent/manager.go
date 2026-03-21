@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/cjthompson/claude-manager/internal/events"
@@ -22,20 +23,25 @@ type SpawnOptions struct {
 
 // AgentSummary is a read-only snapshot of an agent's state.
 type AgentSummary struct {
-	ID      string    `json:"id"`
-	Prompt  string    `json:"prompt"`
-	State   string    `json:"state"`
-	Started time.Time `json:"started"`
+	ID        string            `json:"id"`
+	Prompt    string            `json:"prompt"`
+	State     string            `json:"state"`
+	Started   time.Time         `json:"started"`
+	SessionID string            `json:"session_id,omitempty"`
+	Stats     events.AgentStats `json:"stats"`
 }
 
 // agentEntry holds the mutable state of a running or completed agent.
 type agentEntry struct {
-	id      string
-	prompt  string
-	state   *StateMachine
-	process *Process
-	cancel  context.CancelFunc
-	started time.Time
+	id        string
+	prompt    string
+	workDir   string
+	state     *StateMachine
+	process   *Process
+	cancel    context.CancelFunc
+	started   time.Time
+	sessionID string
+	stats     events.AgentStats
 }
 
 // Manager wires Process + StateMachine + Bus to manage agent lifecycles.
@@ -59,10 +65,9 @@ func (m *Manager) Spawn(ctx context.Context, opts SpawnOptions) (string, error) 
 	}
 	if len(opts.Args) == 0 && opts.Command == "claude" {
 		opts.Args = []string{
-			"-p", opts.Prompt,
 			"--output-format", "stream-json",
+			"--input-format", "stream-json",
 			"--verbose",
-			"--max-turns", "1",
 			"--permission-mode", "acceptEdits",
 		}
 	}
@@ -77,6 +82,7 @@ func (m *Manager) Spawn(ctx context.Context, opts SpawnOptions) (string, error) 
 	entry := &agentEntry{
 		id:      id,
 		prompt:  opts.Prompt,
+		workDir: opts.WorkDir,
 		state:   NewStateMachine(StateIdle),
 		process: proc,
 		cancel:  cancel,
@@ -108,10 +114,15 @@ func (m *Manager) runAgent(ctx context.Context, entry *agentEntry) {
 	errCh := make(chan error, 1)
 	go func() { errCh <- entry.process.Run(ctx, eventCh); close(eventCh) }()
 
-	var sessionID string
-	var totalIn, totalOut, toolCalls int
+	// Send initial prompt via stdin (skip for resumed agents)
+	if entry.prompt != "" {
+		if err := entry.process.SendMessage("", entry.prompt); err != nil {
+			slog.Warn("failed to send initial prompt", "agent_id", entry.id, "error", err)
+		}
+	}
+
 	for ev := range eventCh {
-		m.processStreamEvent(entry, ev, &sessionID, &totalIn, &totalOut, &toolCalls)
+		m.processStreamEvent(entry, ev)
 	}
 
 	runErr := <-errCh
@@ -133,38 +144,34 @@ func (m *Manager) runAgent(ctx context.Context, entry *agentEntry) {
 		reason = "completed"
 	}
 
-	elapsed := time.Since(entry.started).Seconds()
-	slog.Info("agent finished", "agent_id", entry.id, "state", entry.state.Current(), "duration_s", fmt.Sprintf("%.1f", elapsed), "tokens_in", totalIn, "tokens_out", totalOut, "tool_calls", toolCalls)
+	entry.stats.DurationSeconds = time.Since(entry.started).Seconds()
+	slog.Info("agent finished", "agent_id", entry.id, "state", entry.state.Current(),
+		"duration_s", fmt.Sprintf("%.1f", entry.stats.DurationSeconds),
+		"tokens_in", entry.stats.TokensIn, "tokens_out", entry.stats.TokensOut,
+		"tool_calls", entry.stats.ToolCalls, "turns", entry.stats.Turns,
+		"cost", fmt.Sprintf("$%.4f", entry.stats.CostUSD),
+		"context_pct", fmt.Sprintf("%.1f%%", entry.stats.ContextUsedPercent))
+	finalStats := entry.stats
 	m.bus.Publish(events.Event{
 		Type:      finalEvent,
 		AgentID:   entry.id,
-		SessionID: sessionID,
+		SessionID: entry.sessionID,
 		State:     string(entry.state.Current()),
 		Reason:    reason,
 		Error:     reason,
 		Timestamp: time.Now(),
-		Stats: &events.AgentStats{
-			TokensIn:        totalIn,
-			TokensOut:       totalOut,
-			ToolCalls:       toolCalls,
-			DurationSeconds: elapsed,
-		},
+		Stats:     &finalStats,
 	})
 }
 
 // processStreamEvent converts a RawStreamEvent into daemon-level bus events.
-func (m *Manager) processStreamEvent(
-	entry *agentEntry,
-	ev events.RawStreamEvent,
-	sessionID *string,
-	totalIn, totalOut, toolCalls *int,
-) {
+func (m *Manager) processStreamEvent(entry *agentEntry, ev events.RawStreamEvent) {
 	now := time.Now()
 	switch ev.Type {
 	case events.EventTypeSystem:
 		slog.Debug("stream event", "agent_id", entry.id, "type", "system", "subtype", ev.Subtype)
 		if ev.Subtype == string(events.SystemSubtypeInit) && ev.SessionID != "" {
-			*sessionID = ev.SessionID
+			entry.sessionID = ev.SessionID
 		}
 
 	case events.EventTypeAssistant:
@@ -176,20 +183,15 @@ func (m *Manager) processStreamEvent(
 			case events.ContentTypeText:
 				slog.Debug("stream event", "agent_id", entry.id, "type", "text", "len", len(block.Text))
 				m.bus.Publish(events.Event{
-					Type:      events.DaemonEventTextDelta,
-					AgentID:   entry.id,
-					Text:      block.Text,
-					Timestamp: now,
+					Type: events.DaemonEventTextDelta, AgentID: entry.id,
+					Text: block.Text, Timestamp: now,
 				})
 			case events.ContentTypeToolUse:
-				*toolCalls++
+				entry.stats.ToolCalls++
 				slog.Debug("stream event", "agent_id", entry.id, "type", "tool_use", "tool", block.Name)
 				m.bus.Publish(events.Event{
-					Type:      events.DaemonEventToolUse,
-					AgentID:   entry.id,
-					Tool:      block.Name,
-					ToolInput: summarizeInput(block.Input),
-					Timestamp: now,
+					Type: events.DaemonEventToolUse, AgentID: entry.id,
+					Tool: block.Name, ToolInput: summarizeInput(block.Input), Timestamp: now,
 				})
 			}
 		}
@@ -205,20 +207,42 @@ func (m *Manager) processStreamEvent(
 					output = s
 				}
 				m.bus.Publish(events.Event{
-					Type:       events.DaemonEventToolResult,
-					AgentID:    entry.id,
-					ToolOutput: truncate(output, 500),
-					Timestamp:  now,
+					Type: events.DaemonEventToolResult, AgentID: entry.id,
+					ToolOutput: truncate(output, 500), Timestamp: now,
 				})
 			}
 		}
 
 	case events.EventTypeResult:
 		slog.Debug("stream event", "agent_id", entry.id, "type", "result", "stop_reason", ev.StopReason)
+		entry.stats.Turns++
 		if ev.Usage != nil {
-			*totalIn += ev.Usage.InputTokens
-			*totalOut += ev.Usage.OutputTokens
+			entry.stats.TokensIn += ev.Usage.InputTokens
+			entry.stats.TokensOut += ev.Usage.OutputTokens
+			entry.stats.CacheReadTokens += ev.Usage.CacheReadInputTokens
+			entry.stats.CacheCreationTokens += ev.Usage.CacheCreationInputTokens
 		}
+		if ev.TotalCostUSD > 0 {
+			entry.stats.CostUSD += ev.TotalCostUSD
+		}
+		if ev.ModelUsage != nil {
+			for _, mu := range ev.ModelUsage {
+				entry.stats.ContextWindow = mu.ContextWindow
+				entry.stats.ContextUsedTokens = mu.InputTokens + mu.CacheReadInputTokens + mu.CacheCreationInputTokens
+				if mu.ContextWindow > 0 {
+					entry.stats.ContextUsedPercent = float64(entry.stats.ContextUsedTokens) / float64(mu.ContextWindow) * 100
+				}
+			}
+		}
+		entry.stats.DurationSeconds = time.Since(entry.started).Seconds()
+
+		// Turn complete — transition to waiting_input
+		_ = entry.state.Transition(EventTurnComplete)
+		statsCopy := entry.stats
+		m.bus.Publish(events.Event{
+			Type: events.DaemonEventAgentStateChanged, AgentID: entry.id,
+			State: string(StateWaitingInput), Stats: &statsCopy, Timestamp: now,
+		})
 	}
 }
 
@@ -234,6 +258,42 @@ func (m *Manager) Kill(id string) error {
 	return nil
 }
 
+// SendInput sends a follow-up message to a waiting agent.
+func (m *Manager) SendInput(id, text string) error {
+	m.mu.RLock()
+	entry, ok := m.agents[id]
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("agent %s not found", id)
+	}
+	if entry.state.Current() != StateWaitingInput {
+		return fmt.Errorf("agent %s is in state %s, not waiting_input", id, entry.state.Current())
+	}
+	if err := entry.process.SendMessage(entry.sessionID, text); err != nil {
+		return fmt.Errorf("write stdin: %w", err)
+	}
+	_ = entry.state.Transition(EventInputSent)
+	m.bus.Publish(events.Event{
+		Type: events.DaemonEventAgentStateChanged, AgentID: id,
+		State: string(StateRunning), Timestamp: time.Now(),
+	})
+	slog.Info("input sent", "agent_id", id, "text", truncate(text, 100))
+	return nil
+}
+
+// CloseAgent closes the stdin of an agent, signaling it to finish.
+func (m *Manager) CloseAgent(id string) error {
+	m.mu.RLock()
+	entry, ok := m.agents[id]
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("agent %s not found", id)
+	}
+	entry.process.CloseStdin()
+	slog.Info("agent stdin closed", "agent_id", id)
+	return nil
+}
+
 // List returns a snapshot of all known agents.
 func (m *Manager) List() []AgentSummary {
 	m.mu.RLock()
@@ -241,13 +301,70 @@ func (m *Manager) List() []AgentSummary {
 	result := make([]AgentSummary, 0, len(m.agents))
 	for _, entry := range m.agents {
 		result = append(result, AgentSummary{
-			ID:      entry.id,
-			Prompt:  entry.prompt,
-			State:   string(entry.state.Current()),
-			Started: entry.started,
+			ID:        entry.id,
+			Prompt:    entry.prompt,
+			State:     string(entry.state.Current()),
+			Started:   entry.started,
+			SessionID: entry.sessionID,
+			Stats:     entry.stats,
 		})
 	}
 	return result
+}
+
+// Shutdown gracefully shuts down all running agents by closing stdin,
+// waiting for them to finish, and escalating to SIGTERM/SIGKILL if needed.
+func (m *Manager) Shutdown(ctx context.Context) {
+	m.mu.RLock()
+	entries := make([]*agentEntry, 0, len(m.agents))
+	for _, e := range m.agents {
+		entries = append(entries, e)
+	}
+	m.mu.RUnlock()
+
+	for _, e := range entries {
+		if s := e.state.Current(); s == StateRunning || s == StateWaitingInput {
+			e.process.CloseStdin()
+		}
+	}
+
+	deadline := time.After(10 * time.Second)
+	ticker := time.NewTicker(200 * time.Millisecond)
+	defer ticker.Stop()
+drain:
+	for {
+		select {
+		case <-ctx.Done():
+			break drain
+		case <-deadline:
+			break drain
+		case <-ticker.C:
+			allDone := true
+			for _, e := range entries {
+				if s := e.state.Current(); s == StateRunning || s == StateWaitingInput {
+					allDone = false
+					break
+				}
+			}
+			if allDone {
+				return
+			}
+		}
+	}
+
+	for _, e := range entries {
+		if s := e.state.Current(); s == StateRunning || s == StateWaitingInput {
+			slog.Info("sending SIGTERM to agent", "agent_id", e.id)
+			e.process.SignalGroup(syscall.SIGTERM)
+		}
+	}
+	time.Sleep(3 * time.Second)
+	for _, e := range entries {
+		if s := e.state.Current(); s == StateRunning || s == StateWaitingInput {
+			slog.Warn("sending SIGKILL to agent", "agent_id", e.id)
+			e.process.SignalGroup(syscall.SIGKILL)
+		}
+	}
 }
 
 // generateID returns a unique agent ID in the form "agent-<8-hex-chars>".
