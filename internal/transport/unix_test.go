@@ -11,6 +11,7 @@ import (
 
 	"github.com/cjthompson/claude-manager/internal/agent"
 	"github.com/cjthompson/claude-manager/internal/events"
+	"github.com/cjthompson/claude-manager/internal/rules"
 	"github.com/cjthompson/claude-manager/internal/transport"
 )
 
@@ -19,7 +20,7 @@ func TestUnixListenAndConnect(t *testing.T) {
 	sockPath := filepath.Join(t.TempDir(), "test.sock")
 	bus := events.NewBus()
 	sessions := agent.NewSessionStore(filepath.Join(t.TempDir(), "sessions.json"))
-	mgr := agent.NewManager(bus, sessions)
+	mgr := agent.NewManager(bus, sessions, rules.NewEngine(rules.DefaultRules))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	srv, err := transport.NewUnixServer(sockPath, bus, mgr)
@@ -62,7 +63,7 @@ func TestUnixListCommand(t *testing.T) {
 	sockPath := filepath.Join(t.TempDir(), "test.sock")
 	bus := events.NewBus()
 	sessions := agent.NewSessionStore(filepath.Join(t.TempDir(), "sessions.json"))
-	mgr := agent.NewManager(bus, sessions)
+	mgr := agent.NewManager(bus, sessions, rules.NewEngine(rules.DefaultRules))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	srv, err := transport.NewUnixServer(sockPath, bus, mgr)

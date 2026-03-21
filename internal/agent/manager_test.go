@@ -8,13 +8,14 @@ import (
 
 	"github.com/cjthompson/claude-manager/internal/agent"
 	"github.com/cjthompson/claude-manager/internal/events"
+	"github.com/cjthompson/claude-manager/internal/rules"
 )
 
 func TestManagerSpawnAndList(t *testing.T) {
 	t.Parallel()
 	bus := events.NewBus()
 	sessions := agent.NewSessionStore(filepath.Join(t.TempDir(), "sessions.json"))
-	mgr := agent.NewManager(bus, sessions)
+	mgr := agent.NewManager(bus, sessions, rules.NewEngine(rules.DefaultRules))
 	id, err := mgr.Spawn(context.Background(), agent.SpawnOptions{
 		Prompt: "test prompt", Command: "echo",
 		Args: []string{`{"type":"result","result":"Done."}`}, WorkDir: t.TempDir(),
@@ -41,7 +42,7 @@ func TestManagerAgentCompletes(t *testing.T) {
 	t.Parallel()
 	bus := events.NewBus()
 	sessions := agent.NewSessionStore(filepath.Join(t.TempDir(), "sessions.json"))
-	mgr := agent.NewManager(bus, sessions)
+	mgr := agent.NewManager(bus, sessions, rules.NewEngine(rules.DefaultRules))
 	ch, subID := bus.Subscribe(50)
 	defer bus.Unsubscribe(subID)
 	_, err := mgr.Spawn(context.Background(), agent.SpawnOptions{
@@ -68,7 +69,7 @@ func TestManagerKill(t *testing.T) {
 	t.Parallel()
 	bus := events.NewBus()
 	sessions := agent.NewSessionStore(filepath.Join(t.TempDir(), "sessions.json"))
-	mgr := agent.NewManager(bus, sessions)
+	mgr := agent.NewManager(bus, sessions, rules.NewEngine(rules.DefaultRules))
 	ch, subID := bus.Subscribe(50)
 	defer bus.Unsubscribe(subID)
 	id, err := mgr.Spawn(context.Background(), agent.SpawnOptions{
@@ -106,7 +107,7 @@ func TestManagerKillNotFound(t *testing.T) {
 	t.Parallel()
 	bus := events.NewBus()
 	sessions := agent.NewSessionStore(filepath.Join(t.TempDir(), "sessions.json"))
-	mgr := agent.NewManager(bus, sessions)
+	mgr := agent.NewManager(bus, sessions, rules.NewEngine(rules.DefaultRules))
 	err := mgr.Kill("nonexistent")
 	if err == nil {
 		t.Error("expected error for nonexistent agent")

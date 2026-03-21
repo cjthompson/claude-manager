@@ -13,6 +13,7 @@ import (
 
 	"github.com/cjthompson/claude-manager/internal/agent"
 	"github.com/cjthompson/claude-manager/internal/events"
+	"github.com/cjthompson/claude-manager/internal/rules"
 	"github.com/cjthompson/claude-manager/internal/transport"
 )
 
@@ -25,10 +26,18 @@ type Daemon struct {
 
 func New(cfg Config) *Daemon {
 	bus := events.NewBus()
-	sessPath := filepath.Join(filepath.Dir(cfg.SocketPath), "sessions.json")
+	dir := filepath.Dir(cfg.SocketPath)
+	sessPath := filepath.Join(dir, "sessions.json")
 	sessions := agent.NewSessionStore(sessPath)
 	_ = sessions.Load()
-	return &Daemon{config: cfg, bus: bus, mgr: agent.NewManager(bus, sessions)}
+	rulesPath := filepath.Join(dir, "rules.json")
+	rulesList, err := rules.LoadRules(rulesPath)
+	if err != nil {
+		slog.Warn("failed to load rules, using defaults", "error", err)
+		rulesList = rules.DefaultRules
+	}
+	engine := rules.NewEngine(rulesList)
+	return &Daemon{config: cfg, bus: bus, mgr: agent.NewManager(bus, sessions, engine)}
 }
 
 func (d *Daemon) Run(ctx context.Context) error {
