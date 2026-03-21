@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/cjthompson/claude-manager/internal/buildinfo"
 	"github.com/cjthompson/claude-manager/tui/style"
 )
 
@@ -51,6 +52,8 @@ func RenderAgentList(agents []AgentListItem, selected int, width, height int) st
 	}
 	b.WriteString("\n")
 	b.WriteString(style.Help.Render("n: new  enter: view  K: kill  q: quit"))
+	b.WriteString("\n")
+	b.WriteString(style.Dim.Render(buildinfo.Version()))
 	return b.String()
 }
 

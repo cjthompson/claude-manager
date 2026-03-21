@@ -61,10 +61,9 @@ func (m *Manager) Spawn(ctx context.Context, opts SpawnOptions) (string, error) 
 		opts.Args = []string{
 			"-p", opts.Prompt,
 			"--output-format", "stream-json",
-			"--input-format", "stream-json",
 			"--verbose",
-			"--include-partial-messages",
-			"--permission-mode", "accept-edits",
+			"--max-turns", "1",
+			"--permission-mode", "acceptEdits",
 		}
 	}
 
@@ -97,6 +96,7 @@ func (m *Manager) Spawn(ctx context.Context, opts SpawnOptions) (string, error) 
 		Timestamp: time.Now(),
 	})
 
+	slog.Info("agent spawned", "agent_id", id, "prompt", truncate(opts.Prompt, 100))
 	go m.runAgent(agentCtx, entry)
 	return id, nil
 }
@@ -121,8 +121,12 @@ func (m *Manager) runAgent(ctx context.Context, entry *agentEntry) {
 	if runErr != nil {
 		_ = entry.state.Transition(EventErrored)
 		finalEvent = events.DaemonEventAgentError
+		stderr := entry.process.Stderr()
 		reason = runErr.Error()
-		slog.Warn("agent process error", "agent_id", entry.id, "error", runErr)
+		if stderr != "" {
+			reason = reason + "\n" + stderr
+		}
+		slog.Warn("agent process error", "agent_id", entry.id, "error", runErr, "stderr", stderr)
 	} else {
 		_ = entry.state.Transition(EventCompleted)
 		finalEvent = events.DaemonEventAgentDone
@@ -130,6 +134,7 @@ func (m *Manager) runAgent(ctx context.Context, entry *agentEntry) {
 	}
 
 	elapsed := time.Since(entry.started).Seconds()
+	slog.Info("agent finished", "agent_id", entry.id, "state", entry.state.Current(), "duration_s", fmt.Sprintf("%.1f", elapsed), "tokens_in", totalIn, "tokens_out", totalOut, "tool_calls", toolCalls)
 	m.bus.Publish(events.Event{
 		Type:      finalEvent,
 		AgentID:   entry.id,
@@ -157,6 +162,7 @@ func (m *Manager) processStreamEvent(
 	now := time.Now()
 	switch ev.Type {
 	case events.EventTypeSystem:
+		slog.Debug("stream event", "agent_id", entry.id, "type", "system", "subtype", ev.Subtype)
 		if ev.Subtype == string(events.SystemSubtypeInit) && ev.SessionID != "" {
 			*sessionID = ev.SessionID
 		}
@@ -168,6 +174,7 @@ func (m *Manager) processStreamEvent(
 		for _, block := range ev.Message.Content {
 			switch block.Type {
 			case events.ContentTypeText:
+				slog.Debug("stream event", "agent_id", entry.id, "type", "text", "len", len(block.Text))
 				m.bus.Publish(events.Event{
 					Type:      events.DaemonEventTextDelta,
 					AgentID:   entry.id,
@@ -176,6 +183,7 @@ func (m *Manager) processStreamEvent(
 				})
 			case events.ContentTypeToolUse:
 				*toolCalls++
+				slog.Debug("stream event", "agent_id", entry.id, "type", "tool_use", "tool", block.Name)
 				m.bus.Publish(events.Event{
 					Type:      events.DaemonEventToolUse,
 					AgentID:   entry.id,
@@ -206,6 +214,7 @@ func (m *Manager) processStreamEvent(
 		}
 
 	case events.EventTypeResult:
+		slog.Debug("stream event", "agent_id", entry.id, "type", "result", "stop_reason", ev.StopReason)
 		if ev.Usage != nil {
 			*totalIn += ev.Usage.InputTokens
 			*totalOut += ev.Usage.OutputTokens
