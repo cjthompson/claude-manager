@@ -1,0 +1,43 @@
+@import './theme.css';
+
+/* CSS Reset */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* Base */
+body {
+  background: var(--bg-hard);
+  color: var(--fg-main);
+  font-family: 'JetBrains Mono', 'Fira Code', 'SF Mono', 'Cascadia Code', monospace;
+  font-size: 12px;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-soft);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--fg-deep);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--fg-ghost);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--fg-deep) var(--bg-soft);
+}
