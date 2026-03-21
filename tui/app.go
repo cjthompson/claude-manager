@@ -137,6 +137,18 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.view = viewNewPrompt
 			m.promptInput = ""
 		}
+	case "a":
+		if m.view == viewDetail && m.selected < len(m.agentIDs) {
+			if d, ok := m.agents[m.agentIDs[m.selected]]; ok && d.State == "waiting_permission" {
+				_ = m.client.RespondPermission(m.agentIDs[m.selected], "allow")
+			}
+		}
+	case "d":
+		if m.view == viewDetail && m.selected < len(m.agentIDs) {
+			if d, ok := m.agents[m.agentIDs[m.selected]]; ok && d.State == "waiting_permission" {
+				_ = m.client.RespondPermission(m.agentIDs[m.selected], "deny")
+			}
+		}
 	case "i":
 		if m.view == viewDetail && m.selected < len(m.agentIDs) {
 			if d, ok := m.agents[m.agentIDs[m.selected]]; ok && d.State == "waiting_input" {
@@ -195,6 +207,16 @@ func (m *Model) handleEvent(ev events.Event) {
 		if ev.Stats != nil {
 			d.Stats = *ev.Stats
 		}
+	case events.DaemonEventPermissionPrompt:
+		d.State = "waiting_permission"
+		if ev.PermissionReq != nil {
+			d.PendingTool = ev.Tool
+			d.PendingToolInput = ev.ToolInput
+		}
+	case events.DaemonEventPermissionResolved:
+		d.State = ev.State
+		d.PendingTool = ""
+		d.PendingToolInput = ""
 	}
 }
 

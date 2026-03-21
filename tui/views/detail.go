@@ -9,11 +9,13 @@ import (
 )
 
 type AgentDetail struct {
-	ID     string
-	Prompt string
-	State  string
-	Lines  []string
-	Stats  events.AgentStats
+	ID               string
+	Prompt           string
+	State            string
+	Lines            []string
+	Stats            events.AgentStats
+	PendingTool      string
+	PendingToolInput string
 }
 
 func RenderAgentDetail(d AgentDetail, width, height int) string {
@@ -29,6 +31,8 @@ func RenderAgentDetail(d AgentDetail, width, height int) string {
 		stateStyle = style.Done.Render
 	case "error":
 		stateStyle = style.Error.Render
+	case "waiting_permission":
+		stateStyle = style.WaitingPermission.Render
 	default:
 		stateStyle = style.Dim.Render
 	}
@@ -79,8 +83,17 @@ func RenderAgentDetail(d AgentDetail, width, height int) string {
 		b.WriteString(style.Dim.Render(strings.Join(parts, "  ")))
 		b.WriteString("\n")
 	}
+	if d.State == "waiting_permission" && d.PendingTool != "" {
+		b.WriteString("\n")
+		b.WriteString(style.WaitingPermission.Render("  Permission needed:"))
+		b.WriteString("\n")
+		b.WriteString(fmt.Sprintf("    %s: %s\n", d.PendingTool, d.PendingToolInput))
+		b.WriteString("\n")
+	}
 	help := "esc: back  q: quit"
-	if d.State == "waiting_input" {
+	if d.State == "waiting_permission" {
+		help = "a: accept  d: deny  esc: back  q: quit"
+	} else if d.State == "waiting_input" {
 		help = "i: input  esc: back  q: quit"
 	}
 	b.WriteString(style.Help.Render(help))

@@ -36,6 +36,8 @@ func RenderAgentList(agents []AgentListItem, selected int, width, height int) st
 			stateStyle = style.Error.Render
 		case "waiting_input":
 			stateStyle = style.WaitingInput.Render
+		case "waiting_permission":
+			stateStyle = style.WaitingPermission.Render
 		default:
 			stateStyle = style.Dim.Render
 		}
