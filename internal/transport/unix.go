@@ -135,7 +135,7 @@ func (s *UnixServer) handleCommand(ctx context.Context, cmd Command, writeLine f
 		id, err := s.mgr.Spawn(ctx, agent.SpawnOptions{
 			Prompt:  "",
 			Command: "claude",
-			Args:    []string{"--resume", cmd.SessionID, "--output-format", "stream-json", "--input-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits"},
+			Args:    []string{"--resume", cmd.SessionID, "--output-format", "stream-json", "--input-format", "stream-json", "--verbose"},
 			WorkDir: cmd.WorkDir,
 		})
 		if err != nil {
@@ -145,6 +145,20 @@ func (s *UnixServer) handleCommand(ctx context.Context, cmd Command, writeLine f
 		writeLine(Response{Type: RespSpawnResult, ID: cmd.ID, AgentID: id})
 	case CmdKill:
 		if err := s.mgr.Kill(cmd.AgentID); err != nil {
+			writeLine(Response{Type: RespError, ID: cmd.ID, Error: err.Error()})
+			return
+		}
+		writeLine(Response{Type: RespPong, ID: cmd.ID})
+	case CmdPermissionRequest:
+		decision := s.mgr.HandlePermissionRequest(cmd.SessionID, events.PermissionRequest{
+			ToolName:  cmd.ToolName,
+			ToolInput: cmd.ToolInputRaw,
+			SessionID: cmd.SessionID,
+			CWD:       cmd.WorkDir,
+		})
+		writeLine(Response{Type: RespPermissionDecision, ID: cmd.ID, Decision: decision.Behavior})
+	case CmdPermissionResponse:
+		if err := s.mgr.RespondPermission(cmd.AgentID, cmd.Decision); err != nil {
 			writeLine(Response{Type: RespError, ID: cmd.ID, Error: err.Error()})
 			return
 		}
