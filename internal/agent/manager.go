@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cjthompson/claude-manager/internal/events"
+	"github.com/cjthompson/claude-manager/internal/rules"
 )
 
 // SpawnOptions configures how to spawn a new agent.
@@ -31,17 +32,23 @@ type AgentSummary struct {
 	Stats     events.AgentStats `json:"stats"`
 }
 
+type pendingPermission struct {
+	request  events.PermissionRequest
+	response chan events.PermissionDecision
+}
+
 // agentEntry holds the mutable state of a running or completed agent.
 type agentEntry struct {
-	id        string
-	prompt    string
-	workDir   string
-	state     *StateMachine
-	process   *Process
-	cancel    context.CancelFunc
-	started   time.Time
-	sessionID string
-	stats     events.AgentStats
+	id          string
+	prompt      string
+	workDir     string
+	state       *StateMachine
+	process     *Process
+	cancel      context.CancelFunc
+	started     time.Time
+	sessionID   string
+	stats       events.AgentStats
+	pendingPerm *pendingPermission
 }
 
 // Manager wires Process + StateMachine + Bus to manage agent lifecycles.
@@ -50,11 +57,12 @@ type Manager struct {
 	agents   map[string]*agentEntry
 	bus      *events.Bus
 	sessions *SessionStore
+	rules    *rules.Engine
 }
 
 // NewManager creates a new Manager backed by the given event bus.
-func NewManager(bus *events.Bus, sessions *SessionStore) *Manager {
-	return &Manager{agents: make(map[string]*agentEntry), bus: bus, sessions: sessions}
+func NewManager(bus *events.Bus, sessions *SessionStore, rulesEngine *rules.Engine) *Manager {
+	return &Manager{agents: make(map[string]*agentEntry), bus: bus, sessions: sessions, rules: rulesEngine}
 }
 
 // Spawn creates and starts a new agent. Returns the agent ID.
@@ -69,7 +77,6 @@ func (m *Manager) Spawn(ctx context.Context, opts SpawnOptions) (string, error) 
 			"--output-format", "stream-json",
 			"--input-format", "stream-json",
 			"--verbose",
-			"--permission-mode", "acceptEdits",
 		}
 	}
 
@@ -321,6 +328,85 @@ func (m *Manager) List() []AgentSummary {
 	return result
 }
 
+// HandlePermissionRequest evaluates a permission request against rules.
+// For "prompt" actions, it blocks until a client responds.
+func (m *Manager) HandlePermissionRequest(sessionID string, req events.PermissionRequest) events.PermissionDecision {
+	// Find agent by session ID
+	m.mu.RLock()
+	var entry *agentEntry
+	for _, e := range m.agents {
+		if e.sessionID == sessionID {
+			entry = e
+			break
+		}
+	}
+	m.mu.RUnlock()
+
+	if entry == nil {
+		slog.Warn("permission request for unknown session", "session_id", sessionID, "tool", req.ToolName)
+		return events.PermissionDecision{Behavior: "deny"}
+	}
+
+	action := m.rules.Evaluate(req.ToolName, req.ToolInput)
+
+	switch action {
+	case rules.ActionAccept:
+		slog.Info("permission auto-accepted", "agent_id", entry.id, "tool", req.ToolName)
+		return events.PermissionDecision{Behavior: "allow"}
+	case rules.ActionDeny:
+		slog.Info("permission auto-denied", "agent_id", entry.id, "tool", req.ToolName)
+		return events.PermissionDecision{Behavior: "deny"}
+	case rules.ActionPrompt:
+		_ = entry.state.Transition(EventPermissionRequested)
+
+		respCh := make(chan events.PermissionDecision, 1)
+		entry.pendingPerm = &pendingPermission{request: req, response: respCh}
+
+		m.bus.Publish(events.Event{
+			Type:          events.DaemonEventPermissionPrompt,
+			AgentID:       entry.id,
+			Tool:          req.ToolName,
+			ToolInput:     summarizeInput(req.ToolInput),
+			PermissionReq: &req,
+			State:         string(StateWaitingPermission),
+			Timestamp:     time.Now(),
+		})
+
+		slog.Info("permission prompt sent", "agent_id", entry.id, "tool", req.ToolName)
+
+		decision := <-respCh
+		entry.pendingPerm = nil
+
+		_ = entry.state.Transition(EventPermissionResolved)
+		m.bus.Publish(events.Event{
+			Type:      events.DaemonEventPermissionResolved,
+			AgentID:   entry.id,
+			State:     string(StateRunning),
+			Timestamp: time.Now(),
+		})
+
+		slog.Info("permission resolved", "agent_id", entry.id, "tool", req.ToolName, "decision", decision.Behavior)
+		return decision
+	}
+
+	return events.PermissionDecision{Behavior: "deny"}
+}
+
+// RespondPermission sends a permission decision to a waiting agent.
+func (m *Manager) RespondPermission(agentID, decision string) error {
+	m.mu.RLock()
+	entry, ok := m.agents[agentID]
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("agent %s not found", agentID)
+	}
+	if entry.pendingPerm == nil {
+		return fmt.Errorf("agent %s has no pending permission request", agentID)
+	}
+	entry.pendingPerm.response <- events.PermissionDecision{Behavior: decision}
+	return nil
+}
+
 // Shutdown gracefully shuts down all running agents by closing stdin,
 // waiting for them to finish, and escalating to SIGTERM/SIGKILL if needed.
 func (m *Manager) Shutdown(ctx context.Context) {
@@ -331,8 +417,15 @@ func (m *Manager) Shutdown(ctx context.Context) {
 	}
 	m.mu.RUnlock()
 
+	// Unblock pending permissions
 	for _, e := range entries {
-		if s := e.state.Current(); s == StateRunning || s == StateWaitingInput {
+		if e.pendingPerm != nil {
+			e.pendingPerm.response <- events.PermissionDecision{Behavior: "deny"}
+		}
+	}
+
+	for _, e := range entries {
+		if s := e.state.Current(); s == StateRunning || s == StateWaitingInput || s == StateWaitingPermission {
 			e.process.CloseStdin()
 		}
 	}
@@ -350,7 +443,7 @@ drain:
 		case <-ticker.C:
 			allDone := true
 			for _, e := range entries {
-				if s := e.state.Current(); s == StateRunning || s == StateWaitingInput {
+				if s := e.state.Current(); s == StateRunning || s == StateWaitingInput || s == StateWaitingPermission {
 					allDone = false
 					break
 				}
@@ -362,14 +455,14 @@ drain:
 	}
 
 	for _, e := range entries {
-		if s := e.state.Current(); s == StateRunning || s == StateWaitingInput {
+		if s := e.state.Current(); s == StateRunning || s == StateWaitingInput || s == StateWaitingPermission {
 			slog.Info("sending SIGTERM to agent", "agent_id", e.id)
 			e.process.SignalGroup(syscall.SIGTERM)
 		}
 	}
 	time.Sleep(3 * time.Second)
 	for _, e := range entries {
-		if s := e.state.Current(); s == StateRunning || s == StateWaitingInput {
+		if s := e.state.Current(); s == StateRunning || s == StateWaitingInput || s == StateWaitingPermission {
 			slog.Warn("sending SIGKILL to agent", "agent_id", e.id)
 			e.process.SignalGroup(syscall.SIGKILL)
 		}
