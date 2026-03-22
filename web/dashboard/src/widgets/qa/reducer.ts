@@ -8,6 +8,8 @@ export interface MessageGroup {
   text: string
   timestamp: string
   type: MessageType
+  /** Populated for 'waiting' groups when AskUserQuestion includes an options array */
+  options?: string[]
 }
 
 export interface QAState {
@@ -46,12 +48,33 @@ export function qaReducer(state: QAState, event: DaemonEvent): QAState {
       if (!agentId) return state
       if (event.tool !== 'AskUserQuestion') return state
 
+      // The input field may be a JSON string with { question, options } shape
+      // or a plain string question. Parse defensively.
+      let questionText = event.input ?? ''
+      let options: string[] | undefined
+      if (event.input) {
+        try {
+          const parsed = JSON.parse(event.input) as unknown
+          if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            const obj = parsed as Record<string, unknown>
+            if (typeof obj.question === 'string') questionText = obj.question
+            if (Array.isArray(obj.options)) {
+              options = obj.options.filter((o): o is string => typeof o === 'string')
+              if (options.length === 0) options = undefined
+            }
+          }
+        } catch {
+          // Not JSON — treat as plain text question
+        }
+      }
+
       const questionGroup: MessageGroup = {
         id: nextId(),
         agentId,
-        text: event.input ?? '',
+        text: questionText,
         timestamp: event.timestamp,
         type: 'waiting',
+        ...(options !== undefined ? { options } : {}),
       }
       return { groups: [...state.groups, questionGroup] }
     }

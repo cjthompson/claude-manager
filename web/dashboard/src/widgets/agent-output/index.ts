@@ -11,7 +11,7 @@ registry.register({
   defaultConfig: { agentId: 'selected' },
   minW: 2,
   minH: 3,
-  eventFilters: ['text_delta'],
+  eventFilters: ['text_delta', 'tool_use', 'tool_result', 'agent_spawned'],
   stateVersion: 1,
 })
 

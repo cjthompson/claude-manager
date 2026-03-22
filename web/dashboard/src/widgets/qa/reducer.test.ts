@@ -70,12 +70,42 @@ describe('qaReducer', () => {
 
   // --- tool_use AskUserQuestion ---
 
-  it('creates a waiting group on tool_use for AskUserQuestion', () => {
+  it('creates a waiting group on tool_use for AskUserQuestion (plain string input)', () => {
     s = qaReducer(s, makeToolUse('a1', 'AskUserQuestion', 'Should I use JWT?'))
     expect(s.groups).toHaveLength(1)
     expect(s.groups[0].type).toBe('waiting')
     expect(s.groups[0].agentId).toBe('a1')
     expect(s.groups[0].text).toBe('Should I use JWT?')
+    expect(s.groups[0].options).toBeUndefined()
+  })
+
+  it('extracts question text from JSON input for AskUserQuestion', () => {
+    const jsonInput = JSON.stringify({ question: 'Which DB should I use?', options: ['PostgreSQL', 'MySQL', 'SQLite'] })
+    s = qaReducer(s, makeToolUse('a1', 'AskUserQuestion', jsonInput))
+    expect(s.groups).toHaveLength(1)
+    expect(s.groups[0].type).toBe('waiting')
+    expect(s.groups[0].text).toBe('Which DB should I use?')
+    expect(s.groups[0].options).toEqual(['PostgreSQL', 'MySQL', 'SQLite'])
+  })
+
+  it('stores options as undefined when options array is empty', () => {
+    const jsonInput = JSON.stringify({ question: 'Open question', options: [] })
+    s = qaReducer(s, makeToolUse('a1', 'AskUserQuestion', jsonInput))
+    expect(s.groups[0].text).toBe('Open question')
+    expect(s.groups[0].options).toBeUndefined()
+  })
+
+  it('uses full input as text when JSON has no question field', () => {
+    const jsonInput = JSON.stringify({ something: 'else' })
+    s = qaReducer(s, makeToolUse('a1', 'AskUserQuestion', jsonInput))
+    expect(s.groups[0].text).toBe(jsonInput)
+    expect(s.groups[0].options).toBeUndefined()
+  })
+
+  it('falls back to plain text when input is not valid JSON', () => {
+    s = qaReducer(s, makeToolUse('a1', 'AskUserQuestion', 'not json at all'))
+    expect(s.groups[0].text).toBe('not json at all')
+    expect(s.groups[0].options).toBeUndefined()
   })
 
   it('ignores tool_use for non-AskUserQuestion tools', () => {

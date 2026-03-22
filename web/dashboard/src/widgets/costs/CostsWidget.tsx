@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import { useWidgetStore } from '../../store/widgets'
-import { initialState, totalCost, tokenTotals } from './reducer'
+import { useAgentFilter, passesAgentFilter } from '../../hooks/useAgentFilter'
+import { initialState } from './reducer'
 import type { CostsState } from './reducer'
 
 const BAR_COLORS = [
@@ -33,6 +34,10 @@ function formatTokens(n: number): string {
   return String(n)
 }
 
+function fmtN(n: number): string {
+  return n.toLocaleString()
+}
+
 export function CostsWidget({ instanceId, config }: CostsWidgetProps) {
   const showTokens = config.showTokens !== false
 
@@ -40,9 +45,33 @@ export function CostsWidget({ instanceId, config }: CostsWidgetProps) {
     s => (s.instances.get(instanceId)?.state as CostsState | undefined) ?? initialState
   )
 
-  const total = totalCost(state)
-  const tokens = tokenTotals(state)
-  const agentEntries = Object.entries(state.perAgent)
+  const agentFilter = useAgentFilter()
+
+  // Only include agents that pass the active filter
+  const agentEntries = Object.entries(state.perAgent).filter(
+    ([agentId]) => passesAgentFilter(agentFilter, agentId)
+  )
+
+  // Compute totals from visible agents only
+  const total = agentEntries.reduce((sum, [, e]) => sum + e.cost_usd, 0)
+  const tokens = agentEntries.reduce(
+    (acc, [, e]) => ({
+      tokens_in: acc.tokens_in + e.tokens_in,
+      tokens_out: acc.tokens_out + e.tokens_out,
+      cache_read_tokens: acc.cache_read_tokens + e.cache_read_tokens,
+      cache_creation_tokens: acc.cache_creation_tokens + e.cache_creation_tokens,
+      tool_calls: acc.tool_calls + e.tool_calls,
+      turns: acc.turns + e.turns,
+    }),
+    {
+      tokens_in: 0,
+      tokens_out: 0,
+      cache_read_tokens: 0,
+      cache_creation_tokens: 0,
+      tool_calls: 0,
+      turns: 0,
+    }
+  )
 
   const containerStyle: CSSProperties = {
     display: 'flex',
@@ -145,6 +174,39 @@ export function CostsWidget({ instanceId, config }: CostsWidgetProps) {
                 <span style={{ color: 'var(--fg-ghost)', fontSize: '11px' }}>{value}</span>
               </div>
             ))}
+
+            {agentEntries.length > 0 && (
+              <>
+                <div style={dividerStyle} />
+                <div style={{ fontSize: '10px', color: 'var(--fg-deep)', letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: '4px' }}>
+                  Token Usage by Agent
+                </div>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>
+                  <thead>
+                    <tr>
+                      <th style={{ textAlign: 'left', color: 'var(--fg-ghost)', fontWeight: 'normal', paddingBottom: '2px' }}>Agent</th>
+                      <th style={{ textAlign: 'right', color: 'var(--fg-ghost)', fontWeight: 'normal', paddingBottom: '2px' }}>In</th>
+                      <th style={{ textAlign: 'right', color: 'var(--fg-ghost)', fontWeight: 'normal', paddingBottom: '2px' }}>Out</th>
+                      <th style={{ textAlign: 'right', color: 'var(--fg-ghost)', fontWeight: 'normal', paddingBottom: '2px' }}>Cache</th>
+                      <th style={{ textAlign: 'right', color: 'var(--fg-ghost)', fontWeight: 'normal', paddingBottom: '2px' }}>Cost</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {agentEntries.map(([agentId, entry]) => (
+                      <tr key={agentId}>
+                        <td style={{ color: 'var(--fg-faint)', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', maxWidth: '70px' }} title={agentId}>
+                          {agentId}
+                        </td>
+                        <td style={{ textAlign: 'right', color: 'var(--fg-faint)', paddingLeft: '6px' }}>{fmtN(entry.tokens_in)}</td>
+                        <td style={{ textAlign: 'right', color: 'var(--fg-faint)', paddingLeft: '6px' }}>{fmtN(entry.tokens_out)}</td>
+                        <td style={{ textAlign: 'right', color: 'var(--fg-faint)', paddingLeft: '6px' }}>{fmtN(entry.cache_read_tokens + entry.cache_creation_tokens)}</td>
+                        <td style={{ textAlign: 'right', color: 'var(--fg-faint)', paddingLeft: '6px' }}>{formatCost(entry.cost_usd)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
           </>
         )}
       </div>

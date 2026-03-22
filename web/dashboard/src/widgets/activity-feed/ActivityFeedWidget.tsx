@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import { useWidgetStore } from '../../store/widgets'
+import { useAgentFilter, passesAgentFilter } from '../../hooks/useAgentFilter'
 import type { ActivityFeedState, ActivityEntry } from './reducer'
 
 interface ActivityFeedConfig {
@@ -73,15 +74,15 @@ function actionColor(actionType: string): string {
   }
 }
 
-function detailColor(actionType: string): string {
-  switch (actionType) {
-    case 'agent_error':
-      return 'var(--red)'
-    case 'tool_use':
-      return 'var(--purple)'
-    default:
-      return 'var(--fg-muted)'
-  }
+function isFilePath(detail: string): boolean {
+  return detail.startsWith('/') || detail.startsWith('./')
+}
+
+function detailColor(entry: ActivityEntry): string {
+  if (entry.isError) return 'var(--red)'
+  if (entry.isWarning) return 'var(--yellow)'
+  if (entry.actionType === 'tool_use') return 'var(--purple)'
+  return 'var(--fg-muted)'
 }
 
 function EntryRow({ entry }: { entry: ActivityEntry }) {
@@ -113,7 +114,7 @@ function EntryRow({ entry }: { entry: ActivityEntry }) {
     flexShrink: 0,
   }
   const detailStyle: CSSProperties = {
-    color: detailColor(entry.actionType),
+    color: detailColor(entry),
     fontSize: '11px',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
@@ -121,11 +122,16 @@ function EntryRow({ entry }: { entry: ActivityEntry }) {
     minWidth: 0,
   }
 
+  const warningIcon = entry.isWarning ? (
+    <span style={{ color: 'var(--yellow)', flexShrink: 0, fontSize: '11px' }}>⚠</span>
+  ) : null
+
   return (
     <div style={rowStyle}>
       <span style={timeStyle}>{formatTime(entry.timestamp)}</span>
       <span style={agentStyle} title={entry.agentId}>{entry.agentName}</span>
       <span style={actionStyle}>{entry.action}</span>
+      {warningIcon}
       {entry.detail && (
         <span style={detailStyle} title={entry.detail}>{entry.detail}</span>
       )}
@@ -138,7 +144,8 @@ export function ActivityFeedWidget({ instanceId }: ActivityFeedWidgetProps) {
     state => state.instances.get(instanceId)?.state as ActivityFeedState | undefined,
   )
 
-  const entries = feedState?.entries ?? []
+  const filter = useAgentFilter()
+  const entries = (feedState?.entries ?? []).filter(entry => passesAgentFilter(filter, entry.agentId))
 
   const outerStyle: CSSProperties = {
     display: 'flex',

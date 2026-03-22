@@ -1,6 +1,9 @@
 import { useRef, useEffect } from 'react'
 import type { CSSProperties } from 'react'
+import Markdown from 'react-markdown'
 import { useWidgetStore } from '../../store/widgets'
+import { useAgentFilter, passesAgentFilter } from '../../hooks/useAgentFilter'
+import { connectionRef } from '../../App'
 import type { QAState, MessageGroup } from './reducer'
 
 interface QAWidgetProps {
@@ -87,6 +90,22 @@ const styles: Record<string, CSSProperties> = {
     fontSize: '10px',
     float: 'right' as const,
   },
+  optionsRow: {
+    display: 'flex',
+    flexWrap: 'wrap' as const,
+    gap: '4px',
+    marginTop: '6px',
+  },
+  optionButton: {
+    padding: '3px 10px',
+    fontSize: '11px',
+    cursor: 'pointer',
+    background: 'var(--bg-surface)',
+    color: 'var(--blue)',
+    border: '1px solid var(--blue)',
+    borderRadius: '3px',
+    lineHeight: '1.4',
+  },
 }
 
 function formatTime(iso: string): string {
@@ -99,14 +118,21 @@ function formatTime(iso: string): string {
   }
 }
 
-function GroupRow({ group }: { group: MessageGroup }) {
+interface GroupRowProps {
+  group: MessageGroup
+  onOptionClick?: (agentId: string, text: string) => void
+}
+
+function GroupRow({ group, onOptionClick }: GroupRowProps) {
   const time = formatTime(group.timestamp)
 
   if (group.type === 'prompt') {
     return (
       <div style={styles.item}>
         <div style={styles.promptLabel}>Tasked</div>
-        <div style={styles.promptText}>{group.text}</div>
+        <div style={styles.promptText}>
+          <Markdown>{group.text}</Markdown>
+        </div>
         <div style={styles.footer}>
           <span style={styles.time}>{time}</span>
           {group.agentId}
@@ -118,8 +144,25 @@ function GroupRow({ group }: { group: MessageGroup }) {
   if (group.type === 'waiting') {
     return (
       <div style={styles.item}>
-        {group.text && <div style={styles.questionText}>{group.text}</div>}
+        {group.text && (
+          <div style={styles.questionText}>
+            <Markdown>{group.text}</Markdown>
+          </div>
+        )}
         <div style={styles.waitingText}>Waiting for your input...</div>
+        {group.options && group.options.length > 0 && (
+          <div style={styles.optionsRow}>
+            {group.options.map(opt => (
+              <button
+                key={opt}
+                style={styles.optionButton}
+                onClick={() => onOptionClick?.(group.agentId, opt)}
+              >
+                {opt}
+              </button>
+            ))}
+          </div>
+        )}
         <div style={styles.footer}>
           <span style={styles.time}>{time}</span>
           {group.agentId}
@@ -130,7 +173,9 @@ function GroupRow({ group }: { group: MessageGroup }) {
 
   return (
     <div style={styles.item}>
-      <div style={styles.userText}>{group.text}</div>
+      <div style={styles.userText}>
+        <Markdown>{group.text}</Markdown>
+      </div>
       <div style={styles.footer}>
         <span style={styles.time}>{time}</span>
         {group.agentId}
@@ -141,7 +186,11 @@ function GroupRow({ group }: { group: MessageGroup }) {
 
 export function QAWidget({ instanceId }: QAWidgetProps) {
   const state = useWidgetStore(s => s.getInstanceState(instanceId)) as QAState | undefined
-  const groups = state?.groups ?? []
+  const allGroups = state?.groups ?? []
+  const agentFilter = useAgentFilter()
+  const groups = agentFilter.size > 0
+    ? allGroups.filter(g => passesAgentFilter(agentFilter, g.agentId))
+    : allGroups
   const bodyRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -150,18 +199,22 @@ export function QAWidget({ instanceId }: QAWidgetProps) {
     }
   }, [groups.length])
 
+  function handleOptionClick(agentId: string, text: string) {
+    connectionRef?.send({ type: 'input', agent_id: agentId, text })
+  }
+
   return (
     <div style={styles.container}>
       <div style={styles.header}>
         <span style={styles.title}>Q&amp;A</span>
-        <span style={styles.badge}>across all agents</span>
+        <span style={styles.badge}>{agentFilter.size > 0 ? 'filtered' : 'across all agents'}</span>
       </div>
       <div style={styles.body} ref={bodyRef}>
         {groups.length === 0 ? (
           <div style={styles.emptyState}>No conversation yet.</div>
         ) : (
           groups.map(group => (
-            <GroupRow key={group.id} group={group} />
+            <GroupRow key={group.id} group={group} onOptionClick={handleOptionClick} />
           ))
         )}
       </div>
