@@ -56,6 +56,16 @@ const styles: Record<string, CSSProperties> = {
     color: 'var(--blue)',
     marginBottom: '2px',
   },
+  promptText: {
+    color: 'var(--fg-faint)',
+  },
+  promptLabel: {
+    color: 'var(--fg-ghost)',
+    fontSize: '10px',
+    textTransform: 'uppercase' as const,
+    letterSpacing: '0.5px',
+    marginBottom: '2px',
+  },
   answerText: {
     color: 'var(--fg-dim)',
   },
@@ -92,10 +102,11 @@ function formatTime(iso: string): string {
 function GroupRow({ group }: { group: MessageGroup }) {
   const time = formatTime(group.timestamp)
 
-  if (group.type === 'assistant') {
+  if (group.type === 'prompt') {
     return (
       <div style={styles.item}>
-        <div style={styles.answerText}>{group.text}</div>
+        <div style={styles.promptLabel}>Tasked</div>
+        <div style={styles.promptText}>{group.text}</div>
         <div style={styles.footer}>
           <span style={styles.time}>{time}</span>
           {group.agentId}

@@ -11,7 +11,7 @@ registry.register({
   defaultConfig: {},
   minW: 2,
   minH: 2,
-  eventFilters: ['text_delta', 'agent_state_changed'],
+  eventFilters: ['tool_use', 'tool_result', 'agent_spawned'],
 })
 
 export { QAWidget } from './QAWidget'

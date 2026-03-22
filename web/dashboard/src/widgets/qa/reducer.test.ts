@@ -2,20 +2,30 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { qaReducer, initialQAState, type QAState, type MessageGroup } from './reducer'
 import type { DaemonEvent } from '../../transport/types'
 
-function makeTextDelta(agentId: string, text: string, timestamp = '2026-03-21T14:00:00Z'): DaemonEvent {
+function makeAgentSpawned(agentId: string, prompt: string, timestamp = '2026-03-21T14:00:00Z'): DaemonEvent {
   return {
-    type: 'text_delta',
+    type: 'agent_spawned',
     agent_id: agentId,
-    text,
+    prompt,
     timestamp,
   }
 }
 
-function makeStateChanged(agentId: string, state: string, timestamp = '2026-03-21T14:01:00Z'): DaemonEvent {
+function makeToolUse(agentId: string, tool: string, input = '', timestamp = '2026-03-21T14:01:00Z'): DaemonEvent {
   return {
-    type: 'agent_state_changed',
+    type: 'tool_use',
     agent_id: agentId,
-    state,
+    tool,
+    input,
+    timestamp,
+  }
+}
+
+function makeToolResult(agentId: string, output: string, timestamp = '2026-03-21T14:02:00Z'): DaemonEvent {
+  return {
+    type: 'tool_result',
+    agent_id: agentId,
+    output,
     timestamp,
   }
 }
@@ -27,111 +37,183 @@ describe('qaReducer', () => {
     s = initialQAState
   })
 
-  it('creates a new assistant group on first text_delta', () => {
-    s = qaReducer(s, makeTextDelta('a1', 'Hello'))
+  // --- agent_spawned ---
+
+  it('creates a prompt group on agent_spawned with a prompt', () => {
+    s = qaReducer(s, makeAgentSpawned('a1', 'Refactor the auth module'))
     expect(s.groups).toHaveLength(1)
-    expect(s.groups[0].type).toBe('assistant')
+    expect(s.groups[0].type).toBe('prompt')
     expect(s.groups[0].agentId).toBe('a1')
-    expect(s.groups[0].text).toBe('Hello')
+    expect(s.groups[0].text).toBe('Refactor the auth module')
   })
 
-  it('appends text_delta to existing assistant group for same agent', () => {
-    s = qaReducer(s, makeTextDelta('a1', 'Hello'))
-    s = qaReducer(s, makeTextDelta('a1', ', world'))
-    expect(s.groups).toHaveLength(1)
-    expect(s.groups[0].text).toBe('Hello, world')
+  it('ignores agent_spawned with empty prompt', () => {
+    s = qaReducer(s, makeAgentSpawned('a1', ''))
+    expect(s.groups).toHaveLength(0)
+    expect(s).toBe(initialQAState)
   })
 
-  it('starts a new group when a different agent sends text_delta', () => {
-    s = qaReducer(s, makeTextDelta('a1', 'From agent 1'))
-    s = qaReducer(s, makeTextDelta('a2', 'From agent 2'))
-    expect(s.groups).toHaveLength(2)
-    expect(s.groups[0].agentId).toBe('a1')
-    expect(s.groups[1].agentId).toBe('a2')
-  })
-
-  it('uses the timestamp of the first text_delta as group timestamp', () => {
-    s = qaReducer(s, makeTextDelta('a1', 'Part 1', '2026-03-21T10:00:00Z'))
-    s = qaReducer(s, makeTextDelta('a1', 'Part 2', '2026-03-21T10:00:01Z'))
-    expect(s.groups[0].timestamp).toBe('2026-03-21T10:00:00Z')
-  })
-
-  it('ignores text_delta with missing agent_id', () => {
-    const event: DaemonEvent = { type: 'text_delta', timestamp: '2026-03-21T10:00:00Z' }
+  it('ignores agent_spawned without agent_id', () => {
+    const event: DaemonEvent = { type: 'agent_spawned', prompt: 'Hello', timestamp: '2026-03-21T10:00:00Z' }
     s = qaReducer(s, event)
     expect(s.groups).toHaveLength(0)
     expect(s).toBe(initialQAState)
   })
 
-  it('promotes last assistant group to waiting on waiting_input', () => {
-    s = qaReducer(s, makeTextDelta('a1', 'Should I do X or Y?'))
-    s = qaReducer(s, makeStateChanged('a1', 'waiting_input'))
-    expect(s.groups).toHaveLength(1)
-    expect(s.groups[0].type).toBe('waiting')
-    expect(s.groups[0].text).toBe('Should I do X or Y?')
+  it('creates separate prompt groups for multiple agents', () => {
+    s = qaReducer(s, makeAgentSpawned('a1', 'Task one'))
+    s = qaReducer(s, makeAgentSpawned('a2', 'Task two'))
+    expect(s.groups).toHaveLength(2)
+    expect(s.groups[0]).toMatchObject({ agentId: 'a1', type: 'prompt', text: 'Task one' })
+    expect(s.groups[1]).toMatchObject({ agentId: 'a2', type: 'prompt', text: 'Task two' })
   })
 
-  it('adds a bare waiting marker when agent goes to waiting_input with no prior text', () => {
-    s = qaReducer(s, makeStateChanged('a1', 'waiting_input'))
+  // --- tool_use AskUserQuestion ---
+
+  it('creates a waiting group on tool_use for AskUserQuestion', () => {
+    s = qaReducer(s, makeToolUse('a1', 'AskUserQuestion', 'Should I use JWT?'))
+    expect(s.groups).toHaveLength(1)
+    expect(s.groups[0].type).toBe('waiting')
+    expect(s.groups[0].agentId).toBe('a1')
+    expect(s.groups[0].text).toBe('Should I use JWT?')
+  })
+
+  it('ignores tool_use for non-AskUserQuestion tools', () => {
+    s = qaReducer(s, makeToolUse('a1', 'Bash', 'ls'))
+    expect(s.groups).toHaveLength(0)
+    expect(s).toBe(initialQAState)
+  })
+
+  it('ignores tool_use without agent_id', () => {
+    const event: DaemonEvent = {
+      type: 'tool_use',
+      tool: 'AskUserQuestion',
+      input: 'A question',
+      timestamp: '2026-03-21T10:00:00Z',
+    }
+    s = qaReducer(s, event)
+    expect(s.groups).toHaveLength(0)
+    expect(s).toBe(initialQAState)
+  })
+
+  it('creates a waiting group with empty text when input is missing', () => {
+    const event: DaemonEvent = {
+      type: 'tool_use',
+      agent_id: 'a1',
+      tool: 'AskUserQuestion',
+      timestamp: '2026-03-21T10:00:00Z',
+    }
+    s = qaReducer(s, event)
     expect(s.groups).toHaveLength(1)
     expect(s.groups[0].type).toBe('waiting')
     expect(s.groups[0].text).toBe('')
   })
 
-  it('does not promote a different agent\'s group to waiting', () => {
-    s = qaReducer(s, makeTextDelta('a1', 'Agent 1 speaking'))
-    s = qaReducer(s, makeStateChanged('a2', 'waiting_input'))
-    expect(s.groups).toHaveLength(2)
-    expect(s.groups[0].type).toBe('assistant')
-    expect(s.groups[0].agentId).toBe('a1')
-    expect(s.groups[1].type).toBe('waiting')
-    expect(s.groups[1].agentId).toBe('a2')
-  })
+  // --- tool_result ---
 
-  it('adds a user entry when agent transitions from waiting to running', () => {
-    s = qaReducer(s, makeTextDelta('a1', 'What database should I use?'))
-    s = qaReducer(s, makeStateChanged('a1', 'waiting_input'))
-    s = qaReducer(s, makeStateChanged('a1', 'running'))
+  it('adds a user answer group when a waiting group exists for the agent', () => {
+    s = qaReducer(s, makeToolUse('a1', 'AskUserQuestion', 'Which DB?'))
+    s = qaReducer(s, makeToolResult('a1', 'Use PostgreSQL'))
     expect(s.groups).toHaveLength(2)
+    expect(s.groups[0].type).toBe('waiting')
     expect(s.groups[1].type).toBe('user')
+    expect(s.groups[1].text).toBe('Use PostgreSQL')
     expect(s.groups[1].agentId).toBe('a1')
-    expect(s.groups[1].text).toBe('(input sent)')
   })
 
-  it('does not add user entry when running state change has no preceding waiting group', () => {
-    s = qaReducer(s, makeStateChanged('a1', 'running'))
-    expect(s.groups).toHaveLength(0)
-  })
-
-  it('ignores tool_use events entirely', () => {
-    const toolEvent: DaemonEvent = {
-      type: 'tool_use',
-      agent_id: 'a1',
-      timestamp: '2026-03-21T10:00:00Z',
-      tool: 'Bash',
-      input: 'ls',
-    }
-    s = qaReducer(s, toolEvent)
+  it('ignores tool_result when no waiting group exists for the agent', () => {
+    s = qaReducer(s, makeToolResult('a1', 'Some output'))
     expect(s.groups).toHaveLength(0)
     expect(s).toBe(initialQAState)
   })
 
-  it('ignores tool_result events entirely', () => {
-    const toolResultEvent: DaemonEvent = {
+  it('ignores tool_result for a different agent than the waiting group', () => {
+    s = qaReducer(s, makeToolUse('a1', 'AskUserQuestion', 'Question from a1'))
+    s = qaReducer(s, makeToolResult('a2', 'Answer from a2'))
+    expect(s.groups).toHaveLength(1)
+    expect(s.groups[0].type).toBe('waiting')
+    expect(s.groups[0].agentId).toBe('a1')
+  })
+
+  it('ignores tool_result without agent_id', () => {
+    s = qaReducer(s, makeToolUse('a1', 'AskUserQuestion', 'Q'))
+    const event: DaemonEvent = {
       type: 'tool_result',
-      agent_id: 'a1',
+      output: 'answer',
       timestamp: '2026-03-21T10:00:00Z',
-      tool: 'Bash',
-      output: 'file.txt',
     }
-    s = qaReducer(s, toolResultEvent)
+    s = qaReducer(s, event)
+    expect(s.groups).toHaveLength(1)
+    expect(s.groups[0].type).toBe('waiting')
+  })
+
+  // --- full Q&A cycles ---
+
+  it('handles a full Q&A cycle: prompt → question → answer', () => {
+    s = qaReducer(s, makeAgentSpawned('a1', 'Do the thing', '10:00'))
+    s = qaReducer(s, makeToolUse('a1', 'AskUserQuestion', 'Should I use JWT?', '10:01'))
+    s = qaReducer(s, makeToolResult('a1', 'Yes, use JWT with RS256', '10:02'))
+
+    expect(s.groups).toHaveLength(3)
+    expect(s.groups[0]).toMatchObject({ type: 'prompt', text: 'Do the thing', agentId: 'a1' })
+    expect(s.groups[1]).toMatchObject({ type: 'waiting', text: 'Should I use JWT?', agentId: 'a1' })
+    expect(s.groups[2]).toMatchObject({ type: 'user', text: 'Yes, use JWT with RS256', agentId: 'a1' })
+  })
+
+  it('handles multiple Q&A rounds for the same agent', () => {
+    s = qaReducer(s, makeToolUse('a1', 'AskUserQuestion', 'First question'))
+    s = qaReducer(s, makeToolResult('a1', 'First answer'))
+    s = qaReducer(s, makeToolUse('a1', 'AskUserQuestion', 'Second question'))
+    s = qaReducer(s, makeToolResult('a1', 'Second answer'))
+
+    expect(s.groups).toHaveLength(4)
+    expect(s.groups[0]).toMatchObject({ type: 'waiting', text: 'First question' })
+    expect(s.groups[1]).toMatchObject({ type: 'user', text: 'First answer' })
+    expect(s.groups[2]).toMatchObject({ type: 'waiting', text: 'Second question' })
+    expect(s.groups[3]).toMatchObject({ type: 'user', text: 'Second answer' })
+  })
+
+  it('handles interleaved Q&A from two agents independently', () => {
+    s = qaReducer(s, makeToolUse('a1', 'AskUserQuestion', 'Question from a1', '10:00'))
+    s = qaReducer(s, makeToolUse('a2', 'AskUserQuestion', 'Question from a2', '10:01'))
+    s = qaReducer(s, makeToolResult('a1', 'Answer for a1', '10:02'))
+    s = qaReducer(s, makeToolResult('a2', 'Answer for a2', '10:03'))
+
+    expect(s.groups).toHaveLength(4)
+    expect(s.groups[0]).toMatchObject({ agentId: 'a1', type: 'waiting', text: 'Question from a1' })
+    expect(s.groups[1]).toMatchObject({ agentId: 'a2', type: 'waiting', text: 'Question from a2' })
+    expect(s.groups[2]).toMatchObject({ agentId: 'a1', type: 'user', text: 'Answer for a1' })
+    expect(s.groups[3]).toMatchObject({ agentId: 'a2', type: 'user', text: 'Answer for a2' })
+  })
+
+  // --- ignored events ---
+
+  it('ignores text_delta events', () => {
+    const event: DaemonEvent = {
+      type: 'text_delta',
+      agent_id: 'a1',
+      text: 'Some text',
+      timestamp: '2026-03-21T10:00:00Z',
+    }
+    s = qaReducer(s, event)
     expect(s.groups).toHaveLength(0)
     expect(s).toBe(initialQAState)
   })
 
-  it('ignores unrelated events (agent_spawned, agent_done, permission_prompt)', () => {
+  it('ignores agent_state_changed events', () => {
+    const event: DaemonEvent = {
+      type: 'agent_state_changed',
+      agent_id: 'a1',
+      state: 'waiting_input',
+      timestamp: '2026-03-21T10:00:00Z',
+    }
+    s = qaReducer(s, event)
+    expect(s.groups).toHaveLength(0)
+    expect(s).toBe(initialQAState)
+  })
+
+  it('ignores agent_done and permission_prompt events', () => {
     const events: DaemonEvent[] = [
-      { type: 'agent_spawned', agent_id: 'a1', timestamp: '2026-03-21T10:00:00Z' },
       { type: 'agent_done', agent_id: 'a1', timestamp: '2026-03-21T10:00:01Z' },
       { type: 'permission_prompt', agent_id: 'a1', timestamp: '2026-03-21T10:00:02Z' },
     ]
@@ -141,53 +223,26 @@ describe('qaReducer', () => {
     expect(s.groups).toHaveLength(0)
   })
 
-  it('correctly groups interleaved text_delta events from two agents', () => {
-    s = qaReducer(s, makeTextDelta('a1', 'I am agent 1, '))
-    s = qaReducer(s, makeTextDelta('a1', 'still speaking.'))
-    s = qaReducer(s, makeTextDelta('a2', 'I am agent 2.'))
-    s = qaReducer(s, makeTextDelta('a1', 'Agent 1 again.'))
-
-    expect(s.groups).toHaveLength(3)
-    expect(s.groups[0].agentId).toBe('a1')
-    expect(s.groups[0].text).toBe('I am agent 1, still speaking.')
-    expect(s.groups[1].agentId).toBe('a2')
-    expect(s.groups[1].text).toBe('I am agent 2.')
-    expect(s.groups[2].agentId).toBe('a1')
-    expect(s.groups[2].text).toBe('Agent 1 again.')
-  })
-
-  it('handles full Q&A cycle for two agents independently', () => {
-    s = qaReducer(s, makeTextDelta('a1', 'Should I use JWT?', '10:00'))
-    s = qaReducer(s, makeStateChanged('a1', 'waiting_input', '10:01'))
-    s = qaReducer(s, makeTextDelta('a2', 'Which database?', '10:02'))
-    s = qaReducer(s, makeStateChanged('a2', 'waiting_input', '10:03'))
-    s = qaReducer(s, makeStateChanged('a1', 'running', '10:04'))
-    s = qaReducer(s, makeStateChanged('a2', 'running', '10:05'))
-
-    expect(s.groups).toHaveLength(4)
-    expect(s.groups[0]).toMatchObject({ agentId: 'a1', type: 'waiting', text: 'Should I use JWT?' })
-    expect(s.groups[1]).toMatchObject({ agentId: 'a2', type: 'waiting', text: 'Which database?' })
-    expect(s.groups[2]).toMatchObject({ agentId: 'a1', type: 'user', text: '(input sent)' })
-    expect(s.groups[3]).toMatchObject({ agentId: 'a2', type: 'user', text: '(input sent)' })
-  })
+  // --- id uniqueness and immutability ---
 
   it('assigns unique ids to each group', () => {
-    s = qaReducer(s, makeTextDelta('a1', 'First'))
-    s = qaReducer(s, makeTextDelta('a2', 'Second'))
+    s = qaReducer(s, makeAgentSpawned('a1', 'Task'))
+    s = qaReducer(s, makeToolUse('a1', 'AskUserQuestion', 'Question'))
+    s = qaReducer(s, makeToolResult('a1', 'Answer'))
     const ids = s.groups.map(g => g.id)
     expect(new Set(ids).size).toBe(ids.length)
   })
 
   it('returns the same state reference when nothing changes', () => {
-    const unchanged = qaReducer(initialQAState, makeStateChanged('a1', 'running'))
+    const unchanged = qaReducer(initialQAState, makeToolResult('a1', 'no waiting group'))
     expect(unchanged).toBe(initialQAState)
   })
 
   it('does not mutate the original state', () => {
-    const before = qaReducer(initialQAState, makeTextDelta('a1', 'Hello'))
+    const before = qaReducer(initialQAState, makeToolUse('a1', 'AskUserQuestion', 'Q'))
     const groups = before.groups as MessageGroup[]
     const snapshot = [...groups]
-    qaReducer(before, makeTextDelta('a1', ' world'))
+    qaReducer(before, makeToolResult('a1', 'A'))
     expect(groups).toEqual(snapshot)
   })
 })

@@ -37,6 +37,7 @@ interface LayoutStoreState extends DashboardLayout {
   setActiveTab: (tabId: string) => void
   addTab: (name: string, id?: string) => void
   removeTab: (tabId: string) => void
+  renameTab: (tabId: string, name: string) => void
   addWidget: (tabId: string, widget: { type: string; config: unknown }) => void
   removeWidget: (tabId: string, widgetId: string) => void
   toggleEditorMode: () => void
@@ -93,6 +94,12 @@ export const useLayoutStore = create<LayoutStoreState>((set, get) => ({
         : state.activeTab
       return { tabs, activeTab }
     })
+  },
+
+  renameTab: (tabId: string, name: string) => {
+    set(state => ({
+      tabs: state.tabs.map(tab => tab.id === tabId ? { ...tab, name } : tab),
+    }))
   },
 
   addWidget: (tabId: string, widget: { type: string; config: unknown }) => {

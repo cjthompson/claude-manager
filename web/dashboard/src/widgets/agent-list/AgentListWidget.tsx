@@ -169,12 +169,11 @@ export function AgentListWidget({ instanceId, config: _config }: AgentListWidget
               <div
                 key={agent.id}
                 style={rowStyle}
-                onClick={() =>
-                  dispatch({
-                    type: 'SELECT_AGENT',
-                    agentId: isSelected ? null : agent.id,
-                  })
-                }
+                onClick={() => {
+                  const nextId = isSelected ? null : agent.id
+                  dispatch({ type: 'SELECT_AGENT', agentId: nextId })
+                  useAgentStore.getState().selectAgent(nextId)
+                }}
               >
                 <div style={nameRowStyle}>
                   <span style={dotStyle} />

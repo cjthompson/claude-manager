@@ -7,6 +7,10 @@ interface ConnectionStoreState {
 }
 
 function deriveWsUrl(): string {
+  // VITE_WS_URL allows overriding the WebSocket endpoint (e.g. for Wails v3 compatibility)
+  if (import.meta.env.VITE_WS_URL) {
+    return import.meta.env.VITE_WS_URL as string
+  }
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
   return `${proto}//${window.location.host}/ws`
 }

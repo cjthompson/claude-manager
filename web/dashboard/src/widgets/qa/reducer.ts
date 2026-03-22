@@ -1,6 +1,6 @@
 import type { DaemonEvent } from '../../transport/types'
 
-export type MessageType = 'assistant' | 'user' | 'waiting'
+export type MessageType = 'prompt' | 'assistant' | 'user' | 'waiting'
 
 export interface MessageGroup {
   id: string
@@ -25,78 +25,57 @@ function nextId(): string {
 
 export function qaReducer(state: QAState, event: DaemonEvent): QAState {
   switch (event.type) {
-    case 'text_delta': {
+    case 'agent_spawned': {
       const agentId = event.agent_id
       if (!agentId) return state
+      const prompt = event.prompt ?? ''
+      if (!prompt) return state
 
-      const text = event.text ?? ''
-      const groups = state.groups
-      const last = groups.length > 0 ? groups[groups.length - 1] : null
-
-      if (last && last.type === 'assistant' && last.agentId === agentId) {
-        const updatedGroup: MessageGroup = { ...last, text: last.text + text }
-        return {
-          groups: [...groups.slice(0, -1), updatedGroup],
-        }
-      }
-
-      const newGroup: MessageGroup = {
+      const promptGroup: MessageGroup = {
         id: nextId(),
         agentId,
-        text,
+        text: prompt,
         timestamp: event.timestamp,
-        type: 'assistant',
+        type: 'prompt',
       }
-      return { groups: [...groups, newGroup] }
+      return { groups: [...state.groups, promptGroup] }
     }
 
-    case 'agent_state_changed': {
+    case 'tool_use': {
+      const agentId = event.agent_id
+      if (!agentId) return state
+      if (event.tool !== 'AskUserQuestion') return state
+
+      const questionGroup: MessageGroup = {
+        id: nextId(),
+        agentId,
+        text: event.input ?? '',
+        timestamp: event.timestamp,
+        type: 'waiting',
+      }
+      return { groups: [...state.groups, questionGroup] }
+    }
+
+    case 'tool_result': {
       const agentId = event.agent_id
       if (!agentId) return state
 
-      const newState = event.state
+      const groups = state.groups
+      // Find the last waiting group for this agent — if present, this result answers it.
+      const lastWaitingIndex = groups.reduce<number>(
+        (found, g, i) => (g.agentId === agentId && g.type === 'waiting' ? i : found),
+        -1,
+      )
+      if (lastWaitingIndex === -1) return state
 
-      if (newState === 'waiting_input') {
-        const groups = state.groups
-        const last = groups.length > 0 ? groups[groups.length - 1] : null
-
-        if (last && last.agentId === agentId && last.type === 'assistant') {
-          const updatedGroup: MessageGroup = { ...last, type: 'waiting' }
-          return { groups: [...groups.slice(0, -1), updatedGroup] }
-        }
-
-        const waitingGroup: MessageGroup = {
-          id: nextId(),
-          agentId,
-          text: '',
-          timestamp: event.timestamp,
-          type: 'waiting',
-        }
-        return { groups: [...state.groups, waitingGroup] }
+      const answerGroup: MessageGroup = {
+        id: nextId(),
+        agentId,
+        text: event.output ?? '',
+        timestamp: event.timestamp,
+        type: 'user',
       }
-
-      if (newState === 'running') {
-        const groups = state.groups
-        const lastWaitingIndex = [...groups].reverse().findIndex(
-          g => g.agentId === agentId && g.type === 'waiting'
-        )
-        if (lastWaitingIndex !== -1) {
-          const actualIndex = groups.length - 1 - lastWaitingIndex
-          if (groups[actualIndex].type === 'waiting') {
-            const userGroup: MessageGroup = {
-              id: nextId(),
-              agentId,
-              text: '(input sent)',
-              timestamp: event.timestamp,
-              type: 'user',
-            }
-            return { groups: [...groups, userGroup] }
-          }
-        }
-        return state
-      }
-
-      return state
+      return { groups: [...groups, answerGroup] }
     }
 
     default:
