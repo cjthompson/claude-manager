@@ -67,15 +67,15 @@ export function App() {
             left: 0,
             right: 0,
             zIndex: 1000,
-            background: 'var(--bg-surface)',
-            color: 'var(--fg-muted)',
+            background: 'var(--red)',
+            color: 'var(--bg-hard)',
             padding: '4px 8px',
             fontSize: '11px',
             textAlign: 'center',
-            borderBottom: '1px solid var(--border)',
+            fontWeight: 'bold',
           }}
         >
-          connecting…
+          Disconnected — reconnecting…
         </div>
       )}
       <Dashboard />

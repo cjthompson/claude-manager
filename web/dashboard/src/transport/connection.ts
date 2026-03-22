@@ -1,4 +1,4 @@
-import type { DaemonEvent, Command, Response, ResponseType } from './types'
+import type { DaemonEvent, Command, Response } from './types'
 
 const RESPONSE_TYPES: Set<string> = new Set([
   'spawn_result', 'list_response', 'sync_response', 'stats_response',

@@ -1,10 +1,53 @@
-import type { CSSProperties } from 'react'
+import { Component } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { registry } from '../registry/registry'
 
 interface WidgetProps {
   instanceId: string
   type: string
   config: unknown
+}
+
+interface ErrorBoundaryProps {
+  children: ReactNode
+  instanceId: string
+}
+
+interface ErrorBoundaryState {
+  hasError: boolean
+  error: Error | null
+}
+
+class WidgetErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
+  constructor(props: ErrorBoundaryProps) {
+    super(props)
+    this.state = { hasError: false, error: null }
+  }
+
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return { hasError: true, error }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      const fallbackStyle: CSSProperties = {
+        height: '100%',
+        padding: '10px',
+        color: 'var(--red)',
+        fontSize: '11px',
+        overflow: 'auto',
+      }
+      return (
+        <div style={fallbackStyle}>
+          <div style={{ fontWeight: 'bold', marginBottom: '4px' }}>Widget error ({this.props.instanceId})</div>
+          <div style={{ color: 'var(--fg-muted)', fontFamily: 'monospace' }}>
+            {this.state.error?.message ?? 'Unknown error'}
+          </div>
+        </div>
+      )
+    }
+    return this.props.children
+  }
 }
 
 export function Widget({ instanceId, type, config }: WidgetProps) {
@@ -26,10 +69,12 @@ export function Widget({ instanceId, type, config }: WidgetProps) {
     )
   }
 
-  const Component = def.component
+  const WidgetComponent = def.component
   return (
     <div style={wrapperStyle}>
-      <Component instanceId={instanceId} config={config} />
+      <WidgetErrorBoundary instanceId={instanceId}>
+        <WidgetComponent instanceId={instanceId} config={config} />
+      </WidgetErrorBoundary>
     </div>
   )
 }

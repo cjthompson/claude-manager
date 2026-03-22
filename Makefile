@@ -3,7 +3,10 @@ LDFLAGS := -X github.com/cjthompson/claude-manager/internal/buildinfo.buildTime=
 
 all: clauded clauded-tui clauded-hook clauded-bot
 
-clauded:
+dashboard:
+	cd web/dashboard && npm ci && npm run build
+
+clauded: dashboard
 	go build -ldflags "$(LDFLAGS)" -o clauded ./cmd/clauded/
 
 clauded-tui:
@@ -18,4 +21,4 @@ clauded-bot:
 clean:
 	rm -f clauded clauded-tui clauded-hook clauded-bot
 
-.PHONY: all clean clauded clauded-tui clauded-hook clauded-bot
+.PHONY: all clean dashboard clauded clauded-tui clauded-hook clauded-bot

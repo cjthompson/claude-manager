@@ -44,6 +44,9 @@ func NewWebSocketServer(listen, authMode, authToken string, bus *events.Bus, mgr
 	mux.HandleFunc("/ws", ws.handleWS)
 	if webFS != nil {
 		mux.Handle("/", http.FileServer(http.FS(webFS)))
+		if dashFS, err := fs.Sub(webFS, "dashboard/dist"); err == nil {
+			mux.Handle("/dashboard/", http.StripPrefix("/dashboard/", http.FileServer(http.FS(dashFS))))
+		}
 	}
 
 	ws.httpServer = &http.Server{
