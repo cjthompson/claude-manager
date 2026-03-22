@@ -11,6 +11,7 @@ export interface WidgetDefinition<S = unknown, C = unknown> {
   minW: number
   minH: number
   eventFilters: DaemonEventType[]
+  stateVersion: number
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

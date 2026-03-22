@@ -51,6 +51,8 @@ interface LayoutStoreState extends DashboardLayout {
   loadLayout: (layout: DashboardLayout) => void
   getLayout: () => DashboardLayout
   allWidgetInstances: () => WidgetInstanceRef[]
+  pinToEdge: (tabId: string, widgetId: string, edge: 'left' | 'right' | 'top' | 'bottom') => void
+  unpinFromEdge: (panelId: string, tabId: string) => void
 }
 
 let idCounter = 0
@@ -182,5 +184,53 @@ export const useLayoutStore = create<LayoutStoreState>((set, get) => ({
       refs.push({ id: panel.id, type: panel.type })
     }
     return refs
+  },
+
+  pinToEdge: (tabId: string, widgetId: string, edge: 'left' | 'right' | 'top' | 'bottom') => {
+    set(state => {
+      const tab = state.tabs.find(t => t.id === tabId)
+      if (!tab) return state
+      const item = tab.items.find(i => i.i === widgetId)
+      if (!item) return state
+      const defaultSize = edge === 'left' || edge === 'right' ? 230 : 200
+      const newPanel: PersistentPanel = {
+        id: `panel-${Date.now()}`,
+        type: item.type,
+        edge,
+        size: defaultSize,
+        config: item.config,
+      }
+      return {
+        tabs: state.tabs.map(t =>
+          t.id === tabId ? { ...t, items: t.items.filter(i => i.i !== widgetId) } : t,
+        ),
+        panels: [...state.panels, newPanel],
+      }
+    })
+  },
+
+  unpinFromEdge: (panelId: string, tabId: string) => {
+    set(state => {
+      const panel = state.panels.find(p => p.id === panelId)
+      if (!panel) return state
+      const targetTab = state.tabs.find(t => t.id === tabId) ?? state.tabs[0]
+      if (!targetTab) return state
+      const maxY = targetTab.items.reduce((max, item) => Math.max(max, item.y + item.h), 0)
+      const newItem: LayoutItem = {
+        i: genId(),
+        type: panel.type,
+        x: 0,
+        y: maxY,
+        w: 3,
+        h: 4,
+        config: panel.config,
+      }
+      return {
+        panels: state.panels.filter(p => p.id !== panelId),
+        tabs: state.tabs.map(t =>
+          t.id === targetTab.id ? { ...t, items: [...t.items, newItem] } : t,
+        ),
+      }
+    })
   },
 }))

@@ -12,6 +12,7 @@ registry.register({
   minW: 2,
   minH: 3,
   eventFilters: ['text_delta'],
+  stateVersion: 1,
 })
 
 export { AgentOutputWidget } from './AgentOutputWidget'

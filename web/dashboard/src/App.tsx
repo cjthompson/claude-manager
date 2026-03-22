@@ -23,12 +23,18 @@ export function App() {
   const connRef = useRef<Connection | null>(null)
 
   useEffect(() => {
+    const wsUrl = useConnectionStore.getState().wsUrl
+
+    // Restore widget state from localStorage before connecting
+    useWidgetStore.getState().restoreFromStorage(wsUrl, registry)
+
     const conn = createConnection(undefined, {
       onEvent(event) {
         useAgentStore.getState().handleEvent(event)
         useWidgetStore.getState().dispatch(event, registry)
 
         if (event.type === 'events_dropped') {
+          useConnectionStore.getState().setSyncing(true)
           conn.send({ type: 'list' })
         }
       },
@@ -37,6 +43,7 @@ export function App() {
         if (response.type === 'list_response') {
           const agents: AgentSummary[] = JSON.parse(response.agents ?? '[]')
           useAgentStore.getState().hydrateFromList(agents)
+          useConnectionStore.getState().setSyncing(false)
         }
         // Forward layout responses to the storage adapter
         ;(storageAdapterRef as DaemonStorageAdapter | null)?.handleResponse(response)
@@ -51,6 +58,10 @@ export function App() {
               useLayoutStore.getState().loadLayout(layout)
             }
           })
+        } else {
+          // Persist widget state immediately on disconnect so it survives reconnects
+          const wsUrl = useConnectionStore.getState().wsUrl
+          useWidgetStore.getState().saveToStorage(wsUrl, registry)
         }
       },
     })
@@ -60,10 +71,23 @@ export function App() {
     connectionRef = conn
     storageAdapterRef = adapter
 
+    // Save widget state before the page unloads
+    const handleBeforeUnload = () => {
+      useWidgetStore.getState().saveToStorage(wsUrl, registry)
+    }
+    window.addEventListener('beforeunload', handleBeforeUnload)
+
+    // Periodic save every 30 seconds
+    const saveInterval = setInterval(() => {
+      useWidgetStore.getState().saveToStorage(wsUrl, registry)
+    }, 30_000)
+
     return () => {
       conn.close()
       connectionRef = null
       storageAdapterRef = null
+      window.removeEventListener('beforeunload', handleBeforeUnload)
+      clearInterval(saveInterval)
     }
   }, [])
 

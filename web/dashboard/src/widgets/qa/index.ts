@@ -12,6 +12,7 @@ registry.register({
   minW: 2,
   minH: 2,
   eventFilters: ['tool_use', 'tool_result', 'agent_spawned'],
+  stateVersion: 1,
 })
 
 export { QAWidget } from './QAWidget'

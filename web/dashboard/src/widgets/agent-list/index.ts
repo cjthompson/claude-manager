@@ -12,4 +12,5 @@ registry.register({
   minW: 1,
   minH: 4,
   eventFilters: ['agent_spawned', 'agent_state_changed', 'agent_done', 'agent_error'],
+  stateVersion: 1,
 })

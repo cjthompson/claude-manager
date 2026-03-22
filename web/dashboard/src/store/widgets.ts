@@ -8,12 +8,30 @@ interface WidgetInstance {
   state: unknown
 }
 
+interface StoredInstance {
+  type: string
+  state: unknown
+  stateVersion: number
+}
+
+interface StoredWidgetState {
+  instances: [string, StoredInstance][]
+}
+
+const STORAGE_KEY_PREFIX = 'clauded-widget-state:'
+
+function storageKey(wsUrl: string): string {
+  return `${STORAGE_KEY_PREFIX}${wsUrl}`
+}
+
 interface WidgetStoreState {
   instances: Map<string, WidgetInstance>
   createInstance: (instanceId: string, type: string, registry: WidgetRegistry) => void
   removeInstance: (instanceId: string) => void
   getInstanceState: (instanceId: string) => unknown | undefined
   dispatch: (event: DaemonEvent, registry: WidgetRegistry) => void
+  saveToStorage: (wsUrl: string, registry: WidgetRegistry) => void
+  restoreFromStorage: (wsUrl: string, registry: WidgetRegistry) => void
 }
 
 export const useWidgetStore = create<WidgetStoreState>((set, get) => ({
@@ -87,6 +105,49 @@ export const useWidgetStore = create<WidgetStoreState>((set, get) => ({
 
     if (changed) {
       set({ instances: newMap })
+    }
+  },
+
+  saveToStorage: (wsUrl: string, registry: WidgetRegistry) => {
+    try {
+      const { instances } = get()
+      const payload: StoredWidgetState = {
+        instances: [...instances.entries()].map(([id, inst]) => {
+          const def = registry.lookup(inst.type)
+          return [
+            id,
+            {
+              type: inst.type,
+              state: inst.state,
+              stateVersion: def?.stateVersion ?? 0,
+            },
+          ]
+        }),
+      }
+      localStorage.setItem(storageKey(wsUrl), JSON.stringify(payload))
+    } catch {
+      // Ignore storage errors (quota exceeded, private browsing, etc.)
+    }
+  },
+
+  restoreFromStorage: (wsUrl: string, registry: WidgetRegistry) => {
+    try {
+      const raw = localStorage.getItem(storageKey(wsUrl))
+      if (raw == null) return
+      const parsed: StoredWidgetState = JSON.parse(raw)
+      if (!Array.isArray(parsed.instances)) return
+      const newMap = new Map<string, WidgetInstance>()
+      for (const [id, stored] of parsed.instances) {
+        const def = registry.lookup(stored.type)
+        if (!def) continue
+        if (stored.stateVersion !== def.stateVersion) continue
+        newMap.set(id, { type: stored.type, state: stored.state })
+      }
+      if (newMap.size > 0) {
+        set({ instances: newMap })
+      }
+    } catch {
+      // Corrupted or missing data — fall back to empty initial state
     }
   },
 }))

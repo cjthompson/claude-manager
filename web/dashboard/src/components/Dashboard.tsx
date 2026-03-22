@@ -170,14 +170,14 @@ export function Dashboard() {
   return (
     <div style={outerStyle}>
       {leftPanels.map(panel => (
-        <PersistentPanel key={panel.id} id={panel.id} edge={panel.edge} size={panel.size} minSize={panel.minSize} maxSize={panel.maxSize}>
+        <PersistentPanel key={panel.id} id={panel.id} edge={panel.edge} size={panel.size} minSize={panel.minSize} maxSize={panel.maxSize} editorMode={editorMode}>
           <Widget instanceId={panel.id} type={panel.type} config={panel.config} />
         </PersistentPanel>
       ))}
 
       <div style={centerStyle}>
         {topPanels.map(panel => (
-          <PersistentPanel key={panel.id} id={panel.id} edge={panel.edge} size={panel.size} minSize={panel.minSize} maxSize={panel.maxSize}>
+          <PersistentPanel key={panel.id} id={panel.id} edge={panel.edge} size={panel.size} minSize={panel.minSize} maxSize={panel.maxSize} editorMode={editorMode}>
             <Widget instanceId={panel.id} type={panel.type} config={panel.config} />
           </PersistentPanel>
         ))}
@@ -203,14 +203,14 @@ export function Dashboard() {
         </div>
 
         {bottomPanels.map(panel => (
-          <PersistentPanel key={panel.id} id={panel.id} edge={panel.edge} size={panel.size} minSize={panel.minSize} maxSize={panel.maxSize}>
+          <PersistentPanel key={panel.id} id={panel.id} edge={panel.edge} size={panel.size} minSize={panel.minSize} maxSize={panel.maxSize} editorMode={editorMode}>
             <Widget instanceId={panel.id} type={panel.type} config={panel.config} />
           </PersistentPanel>
         ))}
       </div>
 
       {rightPanels.map(panel => (
-        <PersistentPanel key={panel.id} id={panel.id} edge={panel.edge} size={panel.size} minSize={panel.minSize} maxSize={panel.maxSize}>
+        <PersistentPanel key={panel.id} id={panel.id} edge={panel.edge} size={panel.size} minSize={panel.minSize} maxSize={panel.maxSize} editorMode={editorMode}>
           <Widget instanceId={panel.id} type={panel.type} config={panel.config} />
         </PersistentPanel>
       ))}

@@ -15,4 +15,5 @@ registry.register({
   minW: 1,
   minH: 1,
   eventFilters: [],
+  stateVersion: 1,
 })

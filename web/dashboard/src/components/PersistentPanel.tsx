@@ -9,6 +9,7 @@ interface PersistentPanelProps {
   minSize?: number
   maxSize?: number
   children: ReactNode
+  editorMode?: boolean
 }
 
 const DEFAULT_MIN_SIZE = 100
@@ -21,9 +22,12 @@ export function PersistentPanel({
   minSize = DEFAULT_MIN_SIZE,
   maxSize,
   children,
+  editorMode = false,
 }: PersistentPanelProps) {
   const isHorizontal = edge === 'left' || edge === 'right'
   const updatePanelSize = useLayoutStore(s => s.updatePanelSize)
+  const unpinFromEdge = useLayoutStore(s => s.unpinFromEdge)
+  const activeTab = useLayoutStore(s => s.activeTab)
 
   const [localSize, setLocalSize] = useState(size)
   const dragging = useRef(false)
@@ -128,8 +132,40 @@ export function PersistentPanel({
         }),
   }
 
+  const unpinBtnStyle: CSSProperties = {
+    position: 'absolute',
+    top: '4px',
+    right: '4px',
+    background: 'none',
+    border: 'none',
+    color: 'var(--fg-muted)',
+    cursor: 'pointer',
+    font: 'inherit',
+    fontSize: '11px',
+    lineHeight: 1,
+    padding: '2px 4px',
+    zIndex: 20,
+    outline: 'none',
+    borderRadius: '3px',
+  }
+
   return (
     <div style={panelStyle}>
+      {editorMode && (
+        <button
+          style={unpinBtnStyle}
+          onClick={() => unpinFromEdge(id, activeTab)}
+          title="Unpin to grid"
+          onMouseEnter={e => {
+            ;(e.currentTarget as HTMLElement).style.background = 'var(--bg-surface)'
+          }}
+          onMouseLeave={e => {
+            ;(e.currentTarget as HTMLElement).style.background = 'none'
+          }}
+        >
+          ↩
+        </button>
+      )}
       {children}
       <div
         style={handleStyle}

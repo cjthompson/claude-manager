@@ -19,4 +19,5 @@ registry.register({
     'tool_result',
     'api_retry',
   ],
+  stateVersion: 1,
 })

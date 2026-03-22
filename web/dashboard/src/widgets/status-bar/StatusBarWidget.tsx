@@ -56,22 +56,27 @@ const KEYBINDINGS: Array<{ key: string; label: string }> = [
 export function StatusBarWidget({ instanceId: _instanceId }: StatusBarWidgetProps) {
   const connected = useConnectionStore(s => s.connected)
   const wsUrl = useConnectionStore(s => s.wsUrl)
+  const syncing = useConnectionStore(s => s.syncing)
+
+  const dotColor = syncing ? 'var(--yellow)' : connected ? 'var(--green)' : 'var(--red)'
 
   const dotStyle: CSSProperties = {
     display: 'inline-block',
     width: '7px',
     height: '7px',
     borderRadius: '50%',
-    background: connected ? 'var(--green)' : 'var(--red)',
+    background: dotColor,
     flexShrink: 0,
   }
 
   const connectedTextStyle: CSSProperties = {
-    color: connected ? 'var(--green)' : 'var(--red)',
+    color: dotColor,
     display: 'flex',
     alignItems: 'center',
     gap: '5px',
   }
+
+  const statusLabel = syncing ? 're-syncing…' : connected ? 'connected' : 'disconnected'
 
   return (
     <div style={containerStyle}>
@@ -87,7 +92,7 @@ export function StatusBarWidget({ instanceId: _instanceId }: StatusBarWidgetProp
       <div style={rightStyle}>
         <span style={connectedTextStyle}>
           <span style={dotStyle} />
-          {connected ? 'connected' : 'disconnected'}
+          {statusLabel}
         </span>
         <span>{wsUrl}</span>
       </div>

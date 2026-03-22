@@ -3,7 +3,9 @@ import { create } from 'zustand'
 interface ConnectionStoreState {
   connected: boolean
   wsUrl: string
+  syncing: boolean
   setConnected: (connected: boolean) => void
+  setSyncing: (syncing: boolean) => void
 }
 
 function deriveWsUrl(): string {
@@ -18,5 +20,7 @@ function deriveWsUrl(): string {
 export const useConnectionStore = create<ConnectionStoreState>((set) => ({
   connected: false,
   wsUrl: typeof window !== 'undefined' ? deriveWsUrl() : 'ws://localhost:7483',
+  syncing: false,
   setConnected: (connected: boolean) => set({ connected }),
+  setSyncing: (syncing: boolean) => set({ syncing }),
 }))

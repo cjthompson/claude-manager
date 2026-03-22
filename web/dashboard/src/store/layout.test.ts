@@ -101,4 +101,72 @@ describe('layoutStore', () => {
     expect(useLayoutStore.getState().activeTab).toBe('custom')
     expect(useLayoutStore.getState().tabs.length).toBe(1)
   })
+
+  it('pinToEdge moves a widget from a tab to a panel', () => {
+    const tabId = useLayoutStore.getState().tabs[0].id
+    useLayoutStore.getState().addWidget(tabId, { type: 'qa', config: { foo: 'bar' } })
+    // grab the last-added item (highest y) to avoid matching existing defaults
+    const tab = useLayoutStore.getState().tabs.find(t => t.id === tabId)!
+    const addedItem = tab.items.reduce((latest, item) => item.y >= latest.y ? item : latest)
+    const widgetId = addedItem.i
+    const beforePanelCount = useLayoutStore.getState().panels.length
+
+    useLayoutStore.getState().pinToEdge(tabId, widgetId, 'right')
+
+    const state = useLayoutStore.getState()
+    const updatedTab = state.tabs.find(t => t.id === tabId)!
+    expect(updatedTab.items.some(i => i.i === widgetId)).toBe(false)
+    expect(state.panels.length).toBe(beforePanelCount + 1)
+    const newPanel = state.panels.find(p => p.id.startsWith('panel-') && p.edge === 'right')
+    expect(newPanel).toBeDefined()
+    expect(newPanel?.type).toBe('qa')
+    expect(newPanel?.size).toBe(230)
+    expect(newPanel?.config).toEqual({ foo: 'bar' })
+  })
+
+  it('pinToEdge uses 200px default size for top/bottom edges', () => {
+    const tabId = useLayoutStore.getState().tabs[0].id
+    useLayoutStore.getState().addWidget(tabId, { type: 'qa', config: {} })
+    const tab = useLayoutStore.getState().tabs.find(t => t.id === tabId)!
+    const addedItem = tab.items.reduce((latest, item) => item.y >= latest.y ? item : latest)
+    const widgetId = addedItem.i
+
+    useLayoutStore.getState().pinToEdge(tabId, widgetId, 'top')
+
+    const state = useLayoutStore.getState()
+    const newPanel = state.panels.find(p => p.id.startsWith('panel-') && p.edge === 'top')
+    expect(newPanel?.size).toBe(200)
+  })
+
+  it('pinToEdge is a no-op for unknown widget', () => {
+    const tabId = useLayoutStore.getState().tabs[0].id
+    const beforePanelCount = useLayoutStore.getState().panels.length
+    useLayoutStore.getState().pinToEdge(tabId, 'nonexistent', 'left')
+    expect(useLayoutStore.getState().panels.length).toBe(beforePanelCount)
+  })
+
+  it('unpinFromEdge moves a panel back to the active tab', () => {
+    const tabId = useLayoutStore.getState().tabs[0].id
+    useLayoutStore.getState().addWidget(tabId, { type: 'activity-feed', config: {} })
+    const tab = useLayoutStore.getState().tabs.find(t => t.id === tabId)!
+    const widgetId = tab.items.find(i => i.type === 'activity-feed')!.i
+    useLayoutStore.getState().pinToEdge(tabId, widgetId, 'left')
+
+    const panel = useLayoutStore.getState().panels.find(p => p.type === 'activity-feed')!
+    expect(panel).toBeDefined()
+
+    useLayoutStore.getState().unpinFromEdge(panel.id, tabId)
+
+    const state = useLayoutStore.getState()
+    expect(state.panels.some(p => p.id === panel.id)).toBe(false)
+    const restoredTab = state.tabs.find(t => t.id === tabId)!
+    expect(restoredTab.items.some(i => i.type === 'activity-feed')).toBe(true)
+  })
+
+  it('unpinFromEdge is a no-op for unknown panel', () => {
+    const tabId = useLayoutStore.getState().tabs[0].id
+    const beforePanelCount = useLayoutStore.getState().panels.length
+    useLayoutStore.getState().unpinFromEdge('nonexistent-panel', tabId)
+    expect(useLayoutStore.getState().panels.length).toBe(beforePanelCount)
+  })
 })
