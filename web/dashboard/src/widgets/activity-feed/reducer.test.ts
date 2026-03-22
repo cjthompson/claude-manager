@@ -52,8 +52,9 @@ describe('activityFeedReducer', () => {
     expect(next.entries).toHaveLength(1)
     expect(next.entries[0].actionType).toBe('agent_done')
     expect(next.entries[0].action).toBe('completed')
-    expect(next.entries[0].detail).toContain('5 turns')
-    expect(next.entries[0].detail).toContain('$0.0123')
+    // duration_seconds: 0 → "0s", cost_usd: 0.0123 → "$0.01"
+    expect(next.entries[0].detail).toContain('0s')
+    expect(next.entries[0].detail).toContain('$0.01')
   })
 
   it('appends agent_done entry without stats', () => {
@@ -78,10 +79,10 @@ describe('activityFeedReducer', () => {
     expect(next.entries[0].detail).toBe('unknown error')
   })
 
-  it('maps Write tool to "created" action', () => {
+  it('maps Write tool to "wrote" action', () => {
     const event = makeEvent({ type: 'tool_use', tool: 'Write', input: JSON.stringify({ file_path: 'src/foo.ts' }) })
     const next = activityFeedReducer(state, event)
-    expect(next.entries[0].action).toBe('created')
+    expect(next.entries[0].action).toBe('wrote')
     expect(next.entries[0].detail).toBe('src/foo.ts')
   })
 
@@ -106,10 +107,10 @@ describe('activityFeedReducer', () => {
     expect(next.entries[0].detail).toBe('**/*.ts')
   })
 
-  it('maps unknown tool to "used tool" action', () => {
+  it('maps unknown tool to lowercased tool name as action', () => {
     const event = makeEvent({ type: 'tool_use', tool: 'CustomTool', input: undefined })
     const next = activityFeedReducer(state, event)
-    expect(next.entries[0].action).toBe('used tool')
+    expect(next.entries[0].action).toBe('customtool')
   })
 
   it('truncates Bash command longer than 60 chars', () => {
@@ -119,21 +120,21 @@ describe('activityFeedReducer', () => {
     expect(next.entries[0].detail).toBe('x'.repeat(60) + '…')
   })
 
-  it('appends an entry on tool_result', () => {
+  it('appends an entry on tool_result with "{tool} complete" action', () => {
     const event = makeEvent({ type: 'tool_result', tool: 'Edit' })
     const next = activityFeedReducer(state, event)
     expect(next.entries[0].actionType).toBe('tool_result')
-    expect(next.entries[0].action).toBe('result')
-    expect(next.entries[0].detail).toBe('Edit')
+    expect(next.entries[0].action).toBe('Edit complete')
+    expect(next.entries[0].detail).toBe('')
   })
 
-  it('appends an entry on api_retry with attempt and delay', () => {
+  it('appends an entry on api_retry with "rate limited" action', () => {
     const event = makeEvent({ type: 'api_retry', attempt: 2, delay_seconds: 5 })
     const next = activityFeedReducer(state, event)
     expect(next.entries[0].actionType).toBe('api_retry')
-    expect(next.entries[0].action).toBe('api retry')
+    expect(next.entries[0].action).toBe('rate limited')
     expect(next.entries[0].detail).toContain('attempt 2')
-    expect(next.entries[0].detail).toContain('5s delay')
+    expect(next.entries[0].detail).toContain('retry in 5s')
   })
 
   it('uses stored agent name for subsequent events', () => {

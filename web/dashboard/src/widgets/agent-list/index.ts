@@ -11,6 +11,15 @@ registry.register({
   defaultConfig: {},
   minW: 1,
   minH: 4,
-  eventFilters: ['agent_spawned', 'agent_state_changed', 'agent_done', 'agent_error'],
+  eventFilters: [
+    'agent_spawned',
+    'agent_state_changed',
+    'agent_done',
+    'agent_error',
+    'tool_use',
+    'tool_result',
+    'permission_prompt',
+    'permission_resolved',
+  ],
   stateVersion: 1,
 })
