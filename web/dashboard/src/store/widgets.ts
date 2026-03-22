@@ -19,6 +19,7 @@ export const useWidgetStore = create<WidgetStoreState>((set, get) => ({
   instances: new Map(),
 
   createInstance: (instanceId: string, type: string, registry: WidgetRegistry) => {
+    if (get().instances.has(instanceId)) return
     const def = registry.lookup(type)
     if (!def) return
     const newMap = new Map(get().instances)

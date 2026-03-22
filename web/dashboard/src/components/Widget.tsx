@@ -1,6 +1,7 @@
-import { Component } from 'react'
+import { Component, useEffect } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { registry } from '../registry/registry'
+import { useWidgetStore } from '../store/widgets'
 
 interface WidgetProps {
   instanceId: string
@@ -51,6 +52,12 @@ class WidgetErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySta
 }
 
 export function Widget({ instanceId, type, config }: WidgetProps) {
+  const createInstance = useWidgetStore(s => s.createInstance)
+
+  useEffect(() => {
+    createInstance(instanceId, type, registry)
+  }, [instanceId, type, createInstance])
+
   const wrapperStyle: CSSProperties = {
     height: '100%',
     overflow: 'hidden',

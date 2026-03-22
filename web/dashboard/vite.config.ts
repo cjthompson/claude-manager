@@ -12,7 +12,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/ws': {
-        target: 'ws://127.0.0.1:7483',
+        target: `ws://127.0.0.1:${process.env.DAEMON_PORT ?? 7483}`,
         ws: true,
       },
     },
@@ -20,5 +20,6 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
+    exclude: ['e2e/**', 'node_modules/**'],
   },
 })

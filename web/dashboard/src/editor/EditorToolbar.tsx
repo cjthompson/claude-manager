@@ -3,10 +3,8 @@ import { useLayoutStore } from '../store/layout'
 import { WidgetPicker } from './WidgetPicker'
 
 export function EditorToolbar() {
-  const { activeTab, toggleEditorMode } = useLayoutStore(s => ({
-    activeTab: s.activeTab,
-    toggleEditorMode: s.toggleEditorMode,
-  }))
+  const activeTab = useLayoutStore(s => s.activeTab)
+  const toggleEditorMode = useLayoutStore(s => s.toggleEditorMode)
 
   const toolbarStyle: CSSProperties = {
     position: 'fixed',
