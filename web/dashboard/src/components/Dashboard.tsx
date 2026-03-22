@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { CSSProperties } from 'react'
 import { useLayoutStore } from '../store/layout'
 import { useAgentStore } from '../store/agents'
-import { connectionRef } from '../App'
+import { connectionRef, storageAdapterRef } from '../App'
 import { PersistentPanel } from './PersistentPanel'
 import { Tabs } from './Tabs'
 import { WidgetGrid } from './WidgetGrid'
@@ -129,7 +129,7 @@ export function Dashboard() {
     if (prevEditorMode.current && !editorMode) {
       // Editor mode just exited — save layout to daemon
       const layout = useLayoutStore.getState().getLayout()
-      connectionRef?.send({ type: 'save_layout', layout })
+      storageAdapterRef?.saveLayout(layout)
     }
     prevEditorMode.current = editorMode
   }, [editorMode])
@@ -170,14 +170,14 @@ export function Dashboard() {
   return (
     <div style={outerStyle}>
       {leftPanels.map(panel => (
-        <PersistentPanel key={panel.id} edge={panel.edge} size={panel.size}>
+        <PersistentPanel key={panel.id} id={panel.id} edge={panel.edge} size={panel.size} minSize={panel.minSize} maxSize={panel.maxSize}>
           <Widget instanceId={panel.id} type={panel.type} config={panel.config} />
         </PersistentPanel>
       ))}
 
       <div style={centerStyle}>
         {topPanels.map(panel => (
-          <PersistentPanel key={panel.id} edge={panel.edge} size={panel.size}>
+          <PersistentPanel key={panel.id} id={panel.id} edge={panel.edge} size={panel.size} minSize={panel.minSize} maxSize={panel.maxSize}>
             <Widget instanceId={panel.id} type={panel.type} config={panel.config} />
           </PersistentPanel>
         ))}
@@ -203,14 +203,14 @@ export function Dashboard() {
         </div>
 
         {bottomPanels.map(panel => (
-          <PersistentPanel key={panel.id} edge={panel.edge} size={panel.size}>
+          <PersistentPanel key={panel.id} id={panel.id} edge={panel.edge} size={panel.size} minSize={panel.minSize} maxSize={panel.maxSize}>
             <Widget instanceId={panel.id} type={panel.type} config={panel.config} />
           </PersistentPanel>
         ))}
       </div>
 
       {rightPanels.map(panel => (
-        <PersistentPanel key={panel.id} edge={panel.edge} size={panel.size}>
+        <PersistentPanel key={panel.id} id={panel.id} edge={panel.edge} size={panel.size} minSize={panel.minSize} maxSize={panel.maxSize}>
           <Widget instanceId={panel.id} type={panel.type} config={panel.config} />
         </PersistentPanel>
       ))}

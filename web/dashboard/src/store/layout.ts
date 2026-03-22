@@ -32,6 +32,11 @@ export interface DashboardLayout {
   panels: PersistentPanel[]
 }
 
+export interface WidgetInstanceRef {
+  id: string
+  type: string
+}
+
 interface LayoutStoreState extends DashboardLayout {
   editorMode: boolean
   setActiveTab: (tabId: string) => void
@@ -42,8 +47,10 @@ interface LayoutStoreState extends DashboardLayout {
   removeWidget: (tabId: string, widgetId: string) => void
   toggleEditorMode: () => void
   updateGridLayout: (tabId: string, items: LayoutItem[]) => void
+  updatePanelSize: (panelId: string, size: number) => void
   loadLayout: (layout: DashboardLayout) => void
   getLayout: () => DashboardLayout
+  allWidgetInstances: () => WidgetInstanceRef[]
 }
 
 let idCounter = 0
@@ -141,6 +148,15 @@ export const useLayoutStore = create<LayoutStoreState>((set, get) => ({
     }))
   },
 
+  updatePanelSize: (panelId: string, size: number) => {
+    set(state => ({
+      panels: state.panels.map(panel => {
+        if (panel.id !== panelId) return panel
+        return { ...panel, size }
+      }),
+    }))
+  },
+
   loadLayout: (layout: DashboardLayout) => {
     set({
       activeTab: layout.activeTab,
@@ -152,5 +168,19 @@ export const useLayoutStore = create<LayoutStoreState>((set, get) => ({
   getLayout: (): DashboardLayout => {
     const { activeTab, tabs, panels } = get()
     return { activeTab, tabs, panels }
+  },
+
+  allWidgetInstances: (): WidgetInstanceRef[] => {
+    const { tabs, panels } = get()
+    const refs: WidgetInstanceRef[] = []
+    for (const tab of tabs) {
+      for (const item of tab.items) {
+        refs.push({ id: item.i, type: item.type })
+      }
+    }
+    for (const panel of panels) {
+      refs.push({ id: panel.id, type: panel.type })
+    }
+    return refs
   },
 }))
