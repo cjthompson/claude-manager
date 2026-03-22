@@ -7,6 +7,7 @@ import './widgets/agent-list'
 import './widgets/costs'
 import './widgets/qa'
 import './widgets/activity-feed'
+import './widgets/agent-output'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

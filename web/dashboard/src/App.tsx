@@ -3,6 +3,8 @@ import { createConnection } from './transport/connection'
 import type { Connection } from './transport/connection'
 import { useAgentStore } from './store/agents'
 import { useConnectionStore } from './store/connection'
+import { useLayoutStore } from './store/layout'
+import type { DashboardLayout } from './store/layout'
 import { useWidgetStore } from './store/widgets'
 import { registry } from './registry/registry'
 import { Dashboard } from './components/Dashboard'
@@ -32,11 +34,17 @@ export function App() {
           const agents: AgentSummary[] = JSON.parse(response.agents ?? '[]')
           useAgentStore.getState().hydrateFromList(agents)
         }
+        if (response.type === 'layout_result' && response.layout != null) {
+          useLayoutStore.getState().loadLayout(response.layout as DashboardLayout)
+        }
       },
 
       onStatusChange(isConnected) {
         setConnected(isConnected)
         useConnectionStore.getState().setConnected(isConnected)
+        if (isConnected) {
+          conn.send({ type: 'load_layout' })
+        }
       },
     })
 

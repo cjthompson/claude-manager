@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import type { CSSProperties } from 'react'
 import { useLayoutStore } from '../store/layout'
+import { connectionRef } from '../App'
 import { PersistentPanel } from './PersistentPanel'
 import { Tabs } from './Tabs'
 import { WidgetGrid } from './WidgetGrid'
@@ -21,6 +22,16 @@ export function Dashboard() {
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [toggleEditorMode])
+
+  const prevEditorMode = useRef(editorMode)
+  useEffect(() => {
+    if (prevEditorMode.current && !editorMode) {
+      // Editor mode just exited — save layout to daemon
+      const layout = useLayoutStore.getState().getLayout()
+      connectionRef?.send({ type: 'save_layout', layout })
+    }
+    prevEditorMode.current = editorMode
+  }, [editorMode])
 
   const activeTabData = tabs.find(t => t.id === activeTab)
 
