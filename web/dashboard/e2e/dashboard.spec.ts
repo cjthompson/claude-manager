@@ -258,7 +258,7 @@ test.describe('Dashboard', () => {
     await expect(page.getByText('Edit layout')).toBeVisible()
     await expect(page.getByText('New tab')).toBeVisible()
     await expect(page.getByText('New agent')).toBeVisible()
-    await expect(page.getByText('Send input')).toBeVisible()
+    // "Send input" and "Accept/Deny" are context-sensitive — only shown when agents are waiting
   })
 
   test('status bar shows WebSocket URL', async ({ page }) => {

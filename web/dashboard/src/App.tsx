@@ -10,7 +10,6 @@ import { useWidgetStore } from './store/widgets'
 import { registry } from './registry/registry'
 import { Dashboard } from './components/Dashboard'
 import type { AgentSummary } from './transport/types'
-import './widgets/status-bar'
 
 // Export connection ref so widgets can send commands
 export let connectionRef: Connection | null = null
