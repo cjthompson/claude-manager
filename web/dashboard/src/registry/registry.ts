@@ -13,8 +13,9 @@ export interface WidgetDefinition<S = unknown, C = unknown> {
   eventFilters: DaemonEventType[]
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export interface WidgetRegistry {
-  register: (definition: WidgetDefinition) => void
+  register: (definition: WidgetDefinition<any, any>) => void
   lookup: (type: string) => WidgetDefinition | undefined
   listAll: () => WidgetDefinition[]
 }
@@ -23,7 +24,7 @@ export function createRegistry(): WidgetRegistry {
   const store = new Map<string, WidgetDefinition>()
 
   return {
-    register(definition: WidgetDefinition): void {
+    register(definition: WidgetDefinition<any, any>): void {
       if (store.has(definition.type)) {
         throw new Error(`Widget type "${definition.type}" is already registered`)
       }

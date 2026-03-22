@@ -1,13 +1,26 @@
+import { useEffect } from 'react'
 import type { CSSProperties } from 'react'
 import { useLayoutStore } from '../store/layout'
 import { PersistentPanel } from './PersistentPanel'
 import { Tabs } from './Tabs'
 import { WidgetGrid } from './WidgetGrid'
 import { Widget } from './Widget'
+import { EditorToolbar } from '../editor/EditorToolbar'
 
 export function Dashboard() {
-  const { tabs, activeTab, panels, editorMode, setActiveTab, addTab, updateGridLayout } =
+  const { tabs, activeTab, panels, editorMode, setActiveTab, addTab, updateGridLayout, toggleEditorMode } =
     useLayoutStore()
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.ctrlKey && e.key === 'e') {
+        e.preventDefault()
+        toggleEditorMode()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [toggleEditorMode])
 
   const activeTabData = tabs.find(t => t.id === activeTab)
 
@@ -64,10 +77,13 @@ export function Dashboard() {
           onAdd={handleAddTab}
         />
 
+        {editorMode && <EditorToolbar />}
+
         <div style={gridAreaStyle}>
           {activeTabData && (
             <WidgetGrid
               items={activeTabData.items}
+              tabId={activeTab}
               editorMode={editorMode}
               onLayoutChange={items => updateGridLayout(activeTab, items)}
             />

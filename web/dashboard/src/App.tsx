@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { createConnection } from './transport/connection'
 import type { Connection } from './transport/connection'
 import { useAgentStore } from './store/agents'
+import { useConnectionStore } from './store/connection'
 import { useWidgetStore } from './store/widgets'
 import { registry } from './registry/registry'
 import { Dashboard } from './components/Dashboard'
 import type { AgentSummary } from './transport/types'
+import './widgets/status-bar'
 
 // Export connection ref so widgets can send commands
 export let connectionRef: Connection | null = null
@@ -34,6 +36,7 @@ export function App() {
 
       onStatusChange(isConnected) {
         setConnected(isConnected)
+        useConnectionStore.getState().setConnected(isConnected)
       },
     })
 
