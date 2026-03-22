@@ -136,7 +136,6 @@ export function Tabs({ tabs, activeTab, onSwitch, onAdd }: TabsProps) {
     color: 'var(--error, #e05252)',
   }
 
-  const contextTabId = contextMenu?.tabId
   const isLastTab = tabs.length <= 1
 
   return (

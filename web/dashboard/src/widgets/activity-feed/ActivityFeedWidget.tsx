@@ -74,10 +74,6 @@ function actionColor(actionType: string): string {
   }
 }
 
-function isFilePath(detail: string): boolean {
-  return detail.startsWith('/') || detail.startsWith('./')
-}
-
 function detailColor(entry: ActivityEntry): string {
   if (entry.isError) return 'var(--red)'
   if (entry.isWarning) return 'var(--yellow)'

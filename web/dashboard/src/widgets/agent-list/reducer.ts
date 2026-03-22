@@ -67,13 +67,6 @@ function extractSubagentName(input: string | undefined): string {
   return 'unknown'
 }
 
-function computeSubagentStatus(sub: SubagentInfo, now: number): SubagentStatus {
-  if (sub.status === 'done') return 'done'
-  // status is 'active', 'idle', or 'stuck' — re-evaluate based on parent event time
-  // (caller handles idle/stuck based on parent's lastEventTimestamp)
-  return sub.status
-}
-
 function applyIdleStuckToSubagents(
   subs: SubagentInfo[],
   lastEventMs: number,

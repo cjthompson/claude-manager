@@ -31,6 +31,7 @@ describe('widgetStore', () => {
       minW: 2,
       minH: 2,
       eventFilters: ['tool_use'],
+      stateVersion: 1,
     })
     testRegistry.register({
       type: 'noop',
@@ -42,6 +43,7 @@ describe('widgetStore', () => {
       minW: 1,
       minH: 1,
       eventFilters: ['agent_spawned'],
+      stateVersion: 1,
     })
     useWidgetStore.setState({ instances: new Map() })
   })

@@ -21,6 +21,7 @@ function makeDefinition(overrides: Partial<WidgetDefinition> = {}): WidgetDefini
     minW: 2,
     minH: 2,
     eventFilters: ['text_delta', 'agent_state_changed'],
+    stateVersion: 1,
     ...overrides,
   }
 }

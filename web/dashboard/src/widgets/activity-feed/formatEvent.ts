@@ -39,7 +39,7 @@ function toolUseAction(tool: string | undefined): string {
   }
 }
 
-function toolUseDetail(tool: string | undefined, input: string | undefined): string {
+function toolUseDetail(_tool: string | undefined, input: string | undefined): string {
   if (!input) return ''
   try {
     const parsed = JSON.parse(input) as Record<string, unknown>
